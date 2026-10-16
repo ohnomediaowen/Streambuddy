@@ -13,6 +13,7 @@ const { spawn } = require('child_process');
 const { EventEmitter } = require('events');
 const fs = require('fs');
 const path = require('path');
+const { openTunnel } = require('./tlsTunnel');
 
 const TS = 188;
 const PID_PAT = 0x0000, PID_PMT = 0x1000, PID_VIDEO = 0x100;
@@ -129,6 +130,7 @@ class OutputManager extends EventEmitter {
   constructor({ ffmpegPath, log } = {}) {
     super();
     this.ffmpegPath = ffmpegPath || 'ffmpeg';
+    this.supportsRtmps = true; // set from the encoder probe; false -> use the TLS tunnel
     this.log = log || (() => {});
     this.canvases = {};
     this._statusTimer = null;
@@ -297,6 +299,8 @@ class OutputManager extends EventEmitter {
     const c = this._c(key);
     const ids = destIds || [...c.wantRelays.keys()];
     for (const id of ids) {
+      const want = c.wantRelays.get(id);
+      if (want && want._tunnel) { const t = want._tunnel; want._tunnel = null; setTimeout(() => t.close(), 3500); }
       c.wantRelays.delete(id);
       const r = c.relays.get(id);
       if (r) {
@@ -312,9 +316,21 @@ class OutputManager extends EventEmitter {
   _spawnRelay(c, dest, attempt) {
     const enc = c.encoder;
     if (!enc) return;
+    if (/^rtmps:\/\//i.test(dest.url) && !this.supportsRtmps && !dest._tunnel) {
+      if (dest._tunnelPending) return;
+      dest._tunnelPending = true;
+      openTunnel(dest.url).then((t) => {
+        dest._tunnelPending = false;
+        if (!c.wantRelays.has(dest.id)) { t.close(); return; }
+        dest._tunnel = t;
+        this.log(`[${c.key}] ${dest.name}: using built-in TLS tunnel for RTMPS`);
+        this._spawnRelay(c, dest, attempt);
+      }).catch((e) => { dest._tunnelPending = false; this.log(`[${c.key}] tunnel failed: ${e.message}`); });
+      return;
+    }
     const old = c.relays.get(dest.id);
     if (old && old.proc.exitCode === null) { old.ending = true; old.proc.kill('SIGKILL'); }
-    const args = buildRelayArgs(dest.url);
+    const args = buildRelayArgs(dest._tunnel ? dest._tunnel.localUrl : dest.url);
     this.log(`[${c.key}] relay start ${dest.name} -> ${redact(dest.url)}`);
     const proc = spawn(this.ffmpegPath, args, { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
     const r = {

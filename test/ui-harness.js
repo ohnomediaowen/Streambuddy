@@ -43,6 +43,11 @@ const server = http.createServer((req, res) => {
     { id: 'd2', name: 'YouTube', platform: 'youtube', server: outDir, canvas: 'horizontal', enabled: true, hasKey: true },
     { id: 'd3', name: 'TikTok', platform: 'tiktok', server: outDir, canvas: 'vertical', enabled: true, hasKey: true },
   ];
+  settings.chat.connections = [
+    { id: 'c1', platform: 'twitch', channel: 'yourchannel' },
+    { id: 'c2', platform: 'youtube', channel: '@yourchannel' },
+    { id: 'c3', platform: 'discord', channel: 'https://discord.com/channels/1/2' },
+  ];
   const keys = { d1: 'twitch.flv', d2: 'youtube.flv', d3: 'tiktok.flv' };
 
   const om = new OutputManager({ ffmpegPath: 'ffmpeg', log: (l) => { if (/error|exit/i.test(l)) console.log('  [om]', l); } });
@@ -54,9 +59,9 @@ const server = http.createServer((req, res) => {
   const page = await browser.newPage({ viewport: { width: 1480, height: 940 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|WebSocket connection/.test(m.text())) errors.push(m.text()); });
   page.on('response', (r) => { if (r.status() >= 400 && !/favicon/.test(r.url())) errors.push(`HTTP ${r.status()} ${r.url()}`); });
-  page.on('requestfailed', (r) => { if (!/^sb:\/\/media/.test(r.url())) errors.push(`request failed ${r.url()}`); });
+  page.on('requestfailed', (r) => { if (!/^sb:\/\/media|twitch\.tv/.test(r.url())) errors.push(`request failed ${r.url()}`); });
 
   let pushStatus = null;
   await page.exposeFunction('__node', async (cmd, ...args) => {
@@ -98,6 +103,7 @@ const server = http.createServer((req, res) => {
         streamStart: (c, ids) => n('streamStart', c, ids), streamStop: (c, ids) => n('streamStop', c, ids),
         recordStart: (c) => n('recordStart', c), recordStop: (c) => n('recordStop', c), status: async () => ({}),
       },
+      chatResolveYouTube: async () => ({ videoId: 'dQw4w9WgXcQ' }), chatAnnounce: async () => true,
       metrics: async () => ({ cpu: 12.3, memMB: 410 }), log: async (l) => console.log('[ui]', l),
       browser: { create: async () => true, refresh: async () => {}, audio: async () => {}, destroy: async () => {} },
       on: {
@@ -119,6 +125,18 @@ const server = http.createServer((req, res) => {
     app.collection.sources[cam.id] = cam; app.collection.sources[mic.id] = mic;
     app.runtimes.ensure(cam); app.runtimes.ensure(mic);
     app.placeItem(cam); app.placeItem(mic);
+  });
+  // chat: inject messages from several platforms + add an on-stream chat overlay
+  await page.evaluate(() => {
+    const app = window.__app;
+    const msgs = [['twitch', 'pixelpanda', 'that clutch was insane'], ['youtube', 'Maya R', 'first time catching the stream live!'], ['discord', 'modbot', 'giveaway starts at 9pm'], ['tiktok', 'lena.plays', 'hi from tiktok 👋'], ['kick', 'runner77', 'GG'], ['twitch', 'oakleaf', 'what keyboard is that?']];
+    for (const [platform, author, text] of msgs) app.chat.add({ platform, author, text, connId: 'x' });
+    const chat = { id: 'chat_test', name: 'Chat on stream', type: 'chat', settings: { width: 520, height: 720, size: 30, maxMessages: 8, background: 'rgba(10, 14, 20, 0.55)', showPlatform: true }, volume: 1 };
+    app.collection.sources[chat.id] = chat; app.runtimes.ensure(chat); app.placeItem(chat);
+    const it = app.currentScene().items.find((i) => i.sourceId === chat.id);
+    Object.assign(it.v, { x: 40, y: 1280 - 40 - 720 * 0.9, w: 520 * 0.9, h: 720 * 0.9 });
+    Object.assign(it.h, { x: 1280 - 360, y: 720 - 500, w: 340, h: 470 });
+    app.commit();
   });
   await page.waitForTimeout(2500);
   await page.screenshot({ path: path.join(outDir, '1-studio-gameplay.png') });
@@ -164,6 +182,11 @@ const server = http.createServer((req, res) => {
   await page.click('#btnSettings');
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(outDir, '4-settings.png') });
+  await page.keyboard.press('Escape');
+  await page.click('#btnSettings');
+  await page.click('.tabs button[data-tab="chat"]');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(outDir, '6-chat-settings.png') });
   await page.keyboard.press('Escape');
   await page.click('.monitor-v .chip-add');
   await page.waitForTimeout(300);

@@ -44,6 +44,8 @@ contextBridge.exposeInMainWorld('api', {
     recordStop: (canvas) => invoke('out:record-stop', canvas),
     status: () => invoke('out:status'),
   },
+  chatResolveYouTube: (input) => invoke('chat:resolveYouTube', input),
+  chatAnnounce: (webhook, text) => invoke('chat:announce', webhook, text),
   metrics: () => invoke('app:metrics'),
   log: (line) => invoke('app:log', line),
 

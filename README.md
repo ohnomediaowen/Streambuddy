@@ -21,6 +21,7 @@ The app isn't code-signed yet, so the first launch needs one extra click:
 
 - **Two canvases, one show.** Every scene has a horizontal and a vertical layout. Drag and resize layers directly on either preview; each layer can be shown or hidden per canvas (the **H** and **V** buttons in Sources).
 - **Multistream.** Add any number of destinations and assign each to a canvas. Each destination runs independently: if one platform drops, it reconnects on its own and the others keep going.
+- **All your chats in one place.** Connect Twitch, YouTube, Kick, TikTok, Facebook, Instagram and Discord chats. Each gets its own tab in the Chat panel (sign in once to reply) and every message is merged into a single **All** feed. Add a **Chat on stream** source to show the combined chat on either canvas, and post a go-live announcement to your Discord server automatically.
 - **Import from OBS.** File → Import OBS Scene Collection finds your OBS scene collections automatically (or open an exported `.json`). Scenes, sources, positions, sizes, crops, groups, nested scenes and your Desktop Audio / Mic devices come across, and a vertical layout is generated for every scene for you to fine-tune.
 - **Sources:** screen and window capture, cameras, microphones, desktop audio (Windows), images, video/audio files, text, colors, browser sources (Streamlabs/StreamElements alerts, chat widgets), and scenes inside scenes.
 - **Audio mixer** with meters, volume, mute, monitoring, and "always on" sources.
@@ -41,16 +42,36 @@ The app isn't code-signed yet, so the first launch needs one extra click:
 | --- | --- |
 | Twitch | filled in automatically |
 | YouTube | filled in automatically (works for vertical/Shorts too) |
-| Facebook | filled in automatically |
+| Facebook | filled in automatically (RTMPS) — copy the key from Live Producer → Streaming software |
+| Instagram | instagram.com on desktop → Create → Live video → copy Stream URL and key (new key each session) |
 | Kick | Kick → Settings → Stream URL & Key |
-| TikTok | TikTok LIVE Center / LIVE Studio → server URL |
+| TikTok | TikTok LIVE Center / LIVE Studio → server URL and key (needs LIVE access on your account) |
 | X | Media Studio → Producer → RTMP URL |
 | Anything else | choose **Custom RTMP** and paste the RTMP/RTMPS URL |
+
+## Chat
+
+Open **Settings → Chat** (or the **+** in the Chat panel) and add each chat:
+
+| Platform | What to enter | Notes |
+| --- | --- | --- |
+| Twitch | channel name | Read instantly, no sign-in needed. Sign in inside the tab to reply. |
+| YouTube | your @handle or the live video link | Found automatically once you're live. |
+| Kick | channel name | |
+| TikTok | @username | Shows while you're live. |
+| Facebook | the live video link | |
+| Instagram | username | |
+| Discord | a channel link (right-click channel → Copy Link) | Sign in once inside the tab. |
+| Other | any chat page URL (Restream, StreamElements, etc.) | Shown in its own tab. |
+
+For a Discord go-live post, paste a webhook URL (Server Settings → Integrations → Webhooks) under **Discord** in the same settings tab.
 
 ## Known limitations
 
 - macOS can't capture desktop audio directly; install a loopback device such as [BlackHole](https://existential.audio/blackhole/) and add it as a Microphone source.
 - Browser-source audio (alert sounds) isn't mixed in directly. On Windows, enable "Play page audio through my speakers" and add Desktop audio.
+- The combined **All** chat feed reads messages from each platform's own chat page, so if a platform redesigns its chat, that platform's tab keeps working but its messages may stop appearing in **All** until an update.
+- Google may block signing in to YouTube inside embedded pages; reading YouTube chat works without signing in.
 - OBS filters, plugin sources and game capture aren't imported as-is (game capture becomes window capture).
 
 ## Building from source

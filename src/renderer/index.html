@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' sb:; script-src 'self' sb:; style-src 'self' sb: 'unsafe-inline'; img-src 'self' sb: data: blob:; media-src 'self' sb: blob: mediastream: https: http:; connect-src 'self' sb:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' sb:; script-src 'self' sb:; style-src 'self' sb: 'unsafe-inline'; img-src 'self' sb: data: blob:; media-src 'self' sb: blob: mediastream: https: http:; connect-src 'self' sb: wss://irc-ws.chat.twitch.tv; frame-src https:">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Stream Buddy</title>
   <link rel="stylesheet" href="styles.css">
@@ -19,6 +19,7 @@
     <span id="collectionName" class="collection-name"></span>
     <span class="spacer"></span>
     <button id="btnImport" class="btn btn-ghost">Import from OBS</button>
+    <button id="btnChat" class="btn btn-ghost" aria-pressed="true">Chat</button>
     <button id="btnSettings" class="btn btn-ghost">Settings</button>
   </header>
 
@@ -48,6 +49,7 @@
       <div class="under"><span class="dims"></span><span class="stats" aria-live="polite"></span></div>
       <div class="monitor-foot"></div>
     </section>
+    <aside id="chatCol" class="chat-col" aria-label="Chat"></aside>
   </main>
 
   <section class="dock">

@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, desktopCapturer, protocol, session, shell, Menu, safeStorage, systemPreferences, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, desktopCapturer, protocol, session, shell, Menu, safeStorage, systemPreferences, nativeImage, net } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { Readable } = require('stream');
@@ -98,6 +98,7 @@ function createWindow() {
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload.js'),
       contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false,
+      webviewTag: true, // embedded platform chats
     },
   });
   win.once('ready-to-show', () => win.show());
@@ -120,6 +121,42 @@ function createWindow() {
     }
   });
   win.on('closed', () => { win = null; browsers.destroyAll(); });
+}
+
+// Embedded chat pages: always sandboxed, always our scraper preload, https only.
+const CHAT_PRELOAD = path.join(SRC_ROOT, 'chat-preload.js');
+app.on('web-contents-created', (_e, contents) => {
+  contents.on('will-attach-webview', (ev, webPreferences, params) => {
+    delete webPreferences.preloadURL;
+    webPreferences.preload = CHAT_PRELOAD;
+    webPreferences.nodeIntegration = false;
+    webPreferences.contextIsolation = true;
+    webPreferences.sandbox = true;
+    if (!/^https:\/\//.test(params.src || '')) ev.preventDefault();
+  });
+  if (contents.getType() === 'webview') {
+    // sign-in popups (Discord, Twitch, YouTube) open in a small window that shares the chat session
+    contents.setWindowOpenHandler(({ url }) => {
+      if (!/^https:\/\//.test(url)) return { action: 'deny' };
+      return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 720, autoHideMenuBar: true, webPreferences: { partition: 'persist:chat', sandbox: true, contextIsolation: true } } };
+    });
+  }
+});
+
+async function resolveYouTubeLive(input) {
+  const s = String(input || '').trim();
+  let m = /(?:v=|youtu\.be\/|\/live\/|\/shorts\/)([\w-]{11})/.exec(s);
+  if (m) return { videoId: m[1] };
+  if (/^[\w-]{11}$/.test(s) && !s.startsWith('@')) return { videoId: s };
+  let channelPath;
+  if (/youtube\.com\/(@[\w.-]+|channel\/[\w-]+|c\/[\w.-]+)/.test(s)) channelPath = /youtube\.com\/(@[\w.-]+|channel\/[\w-]+|c\/[\w.-]+)/.exec(s)[1];
+  else channelPath = s.startsWith('@') ? s : '@' + s;
+  const res = await net.fetch(`https://www.youtube.com/${channelPath}/live`, { headers: { 'Accept-Language': 'en-US,en;q=0.9', 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36' } });
+  const html = await res.text();
+  m = /<link rel="canonical" href="https:\/\/www\.youtube\.com\/watch\?v=([\w-]{11})"/.exec(html);
+  if (m && /"isLive(?:Now|Content)":true/.test(html)) return { videoId: m[1] };
+  if (m) return { videoId: m[1], upcoming: true };
+  return { error: `${channelPath} isn’t live right now. Start your stream, then click Try again.` };
 }
 
 function buildMenu() {
@@ -291,6 +328,15 @@ function registerIpc() {
   });
   ipcMain.handle('app:log', (_e, line) => { log('[ui] ' + line); });
 
+  // ---- chat ----
+  ipcMain.handle('chat:resolveYouTube', (_e, input) => resolveYouTubeLive(input));
+  ipcMain.handle('chat:announce', async (_e, webhook, text) => {
+    if (!/^https:\/\/(?:\w+\.)?(discord|discordapp)\.com\/api\/webhooks\//.test(webhook)) throw new Error('That isn’t a Discord webhook URL');
+    const res = await net.fetch(webhook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: text, username: 'Stream Buddy' }) });
+    if (!res.ok) throw new Error(`Discord answered ${res.status}`);
+    return true;
+  });
+
   // ---- browser sources ----
   ipcMain.handle('browser:create', (_e, opts) => browsers.create(opts));
   ipcMain.handle('browser:refresh', (_e, id) => browsers.refresh(id));
@@ -306,7 +352,11 @@ app.whenReady().then(() => {
   outputs.on('encoder-exit', (e) => sendToUI('out:encoder-exit', e));
   outputs.on('recording-saved', (e) => sendToUI('out:recording-saved', e));
   log(`Stream Buddy ${app.getVersion()} on ${process.platform}/${process.arch}, ffmpeg: ${ffmpegPath}`);
-  encodersPromise = probeEncoders(ffmpegPath).then((r) => { log('encoders: ' + JSON.stringify(r.encoders.map((e) => e.id))); return r; });
+  encodersPromise = probeEncoders(ffmpegPath).then((r) => {
+    log('encoders: ' + JSON.stringify(r.encoders.map((e) => e.id)) + ' rtmps: ' + r.rtmps);
+    outputs.supportsRtmps = r.rtmps !== false;
+    return r;
+  });
 
   session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => {
     cb(['media', 'display-capture', 'fullscreen', 'clipboard-sanitized-write', 'speaker-selection'].includes(permission));

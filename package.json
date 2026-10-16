@@ -1,7 +1,7 @@
 {
   "name": "stream-buddy",
   "productName": "Stream Buddy",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Lightweight streaming studio: stream horizontal and vertical at the same time to multiple platforms. Imports OBS scene collections.",
   "main": "src/main/main.js",
   "author": "ohnomediaowen",
@@ -10,7 +10,7 @@
   "repository": { "type": "git", "url": "https://github.com/ohnomediaowen/Streambuddy.git" },
   "scripts": {
     "start": "electron .",
-    "test": "node test/obsImport.test.js && node test/pipeline.test.js",
+    "test": "node test/obsImport.test.js && node test/tlsTunnel.test.js && node test/pipeline.test.js",
     "test:import": "node test/obsImport.test.js",
     "dist": "electron-builder --publish never",
     "dist:mac": "electron-builder --mac --publish never",

@@ -33,8 +33,12 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Test OBS importer
-        run: npm run test:import
+      - name: Unit tests
+        run: |
+          npm run test:import
+          node test/tlsTunnel.test.js
+      - name: Check bundled FFmpeg (RTMPS, encoders)
+        run: node build/check-ffmpeg.js
       - name: Build installer
         run: npx electron-builder --publish never
         env:

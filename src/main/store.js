@@ -6,13 +6,13 @@ const fs = require('fs');
 const path = require('path');
 
 const PLATFORM_PRESETS = {
-  twitch: { label: 'Twitch', server: 'rtmp://live.twitch.tv/app', canvas: 'horizontal' },
-  youtube: { label: 'YouTube', server: 'rtmp://a.rtmp.youtube.com/live2', canvas: 'horizontal' },
+  twitch: { label: 'Twitch', server: 'rtmp://live.twitch.tv/app', canvas: 'horizontal', hint: 'Twitch → Creator Dashboard → Settings → Stream: copy the Primary Stream key.' },
+  youtube: { label: 'YouTube', server: 'rtmp://a.rtmp.youtube.com/live2', canvas: 'horizontal', hint: 'YouTube Studio → Go live → Stream: copy the stream key. A vertical stream to YouTube shows up as a Short.' },
   kick: { label: 'Kick', server: '', canvas: 'horizontal', hint: 'Copy the Stream URL from Kick → Settings → Stream URL & Key' },
-  facebook: { label: 'Facebook', server: 'rtmps://live-api-s.facebook.com:443/rtmp/', canvas: 'horizontal' },
-  tiktok: { label: 'TikTok', server: '', canvas: 'vertical', hint: 'Copy the Server URL from TikTok LIVE Center / LIVE Studio' },
+  facebook: { label: 'Facebook', server: 'rtmps://live-api-s.facebook.com:443/rtmp/', canvas: 'horizontal', hint: 'Facebook → Live Producer → “Streaming software” gives the stream key. Facebook only accepts RTMPS (handled automatically).' },
+  tiktok: { label: 'TikTok', server: '', canvas: 'vertical', hint: 'TikTok → LIVE Center (or LIVE Studio) → Stream with a streaming software: copy the Server URL and Stream Key. Requires a TikTok account with LIVE access.' },
   x: { label: 'X (Twitter)', server: '', canvas: 'horizontal', hint: 'Copy the RTMP URL from X Media Studio → Producer' },
-  instagram: { label: 'Instagram', server: '', canvas: 'vertical', hint: 'Copy the Stream URL from Instagram Live Producer' },
+  instagram: { label: 'Instagram', server: '', canvas: 'vertical', hint: 'On instagram.com (desktop) → Create → Live video: copy the Stream URL (rtmps://…) and Stream key. Instagram issues a new key for every live session.' },
   custom: { label: 'Custom RTMP', server: '', canvas: 'horizontal' },
 };
 
@@ -29,6 +29,7 @@ function defaultSettings(videosDir) {
     destinations: [],
     transition: { type: 'fade', duration: 300 },
     monitorDeviceId: 'default',
+    chat: { connections: [], discordWebhook: '', announce: true, announceText: '🔴 I’m live now!', panelOpen: true },
   };
 }
 

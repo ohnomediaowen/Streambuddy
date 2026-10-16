@@ -4,6 +4,7 @@ import { RuntimeManager, SOURCE_TYPES } from './runtime.js';
 import { Compositor, CANVAS_KEYS } from './compositor.js';
 import { CaptureController } from './capture.js';
 import { PreviewEditor } from './editor.js';
+import { ChatManager } from './chat.js';
 import {
   sourceProperties, transformDialog, destinationDialog, settingsDialog, obsImportDialog,
   confirmDialog, promptDialog, contextMenu,
@@ -34,7 +35,10 @@ class App {
       clearNeedsSetup: (id) => { const s = this.collection.sources[id]; if (s && s.needsSetup) { delete s.needsSetup; this.markDirty(); this.scheduleRender(); } },
       fps: () => this.compositor.fps(),
       canvasSize: (k) => this.compositor.size(k),
+      chat: null,
     };
+    this.chat = new ChatManager(this);
+    ctx.chat = this.chat;
     this.runtimes = new RuntimeManager(ctx);
     this.compositor = new Compositor({
       getCollection: () => this.collection, getSettings: () => this.settings, runtimes: this.runtimes, markDirty: () => this.markDirty(),
@@ -65,6 +69,8 @@ class App {
     window.api.on.menu((cmd) => this.menu(cmd));
 
     this.bindChrome();
+    this.chat.mount($('#chatCol'));
+    this.applyChatPanel();
     this.renderAll();
     this.meterLoop();
     setInterval(() => this.renderStatusbar(), 2000);
@@ -112,6 +118,15 @@ class App {
     document.querySelectorAll('.monitor').forEach((m) => m.classList.toggle('active', m.dataset.key === k));
   }
 
+  openSettings(tab) { settingsDialog(this, tab); }
+
+  applyChatPanel() {
+    const open = !this.settings.chat || this.settings.chat.panelOpen !== false;
+    document.body.classList.toggle('chat-closed', !open);
+    $('#btnChat').setAttribute('aria-pressed', String(open));
+    for (const k of CANVAS_KEYS) this.editors[k].layout();
+  }
+
   isEncoding() { return CANVAS_KEYS.some((k) => this.status[k] && this.status[k].encoding); }
 
   async applySettings(partial) {
@@ -124,7 +139,9 @@ class App {
     if (this.compositor._fps !== this.compositor.fps()) this.compositor.start();
     this.audio.setMonitorDevice(this.settings.monitorDeviceId);
     for (const k of CANVAS_KEYS) this.editors[k].layout();
-    for (const src of Object.values(this.collection.sources)) if (src.type === 'color' || src.type === 'scene') this.runtimes.reload(src);
+    for (const src of Object.values(this.collection.sources)) if (['color', 'scene', 'chat'].includes(src.type)) this.runtimes.reload(src);
+    this.chat.sync();
+    this.applyChatPanel();
     this.renderAll();
   }
 
@@ -210,7 +227,7 @@ class App {
   }
 
   addSourceMenu(x, y) {
-    const types = ['screen', 'camera', 'audio_in', 'audio_out', 'image', 'media', 'text', 'color', 'browser', 'scene'];
+    const types = ['screen', 'camera', 'audio_in', 'audio_out', 'image', 'media', 'text', 'color', 'browser', 'chat', 'scene'];
     const items = types.map((t) => ({ label: SOURCE_TYPES[t].label, action: () => this.addSource(t) }));
     const existing = Object.values(this.collection.sources).filter((s) => s.type !== 'scene' && s.type !== 'unsupported');
     if (existing.length) {
@@ -239,6 +256,7 @@ class App {
     if (type === 'color') base.settings = { color: 'rgba(32, 40, 56, 1)' };
     if (type === 'browser') base.settings = { url: '', width: 800, height: 600, fps: 30 };
     if (type === 'media') base.settings = { loop: true, restartOnActivate: true };
+    if (type === 'chat') base.settings = { width: 520, height: 720, size: 30, maxMessages: 12, background: 'rgba(10, 14, 20, 0.55)', showPlatform: true, fadeAfter: 0 };
     if (type === 'audio_in' || type === 'audio_out') base.global = false;
     const draft = await sourceProperties(this, base, { isNew: true });
     if (!draft) return;
@@ -369,9 +387,14 @@ class App {
       return;
     }
     this.audio.resume();
+    const firstLive = !CANVAS_KEYS.some((k) => this.isLive(k));
     try {
       this.liveSince[key] = Date.now();
       const n = await this.captures[key].startStreaming();
+      if (firstLive) {
+        const names = this.settings.destinations.filter((d) => d.enabled !== false && d.hasKey && (d.canvas === key || this.goingLiveAll)).map((d) => d.name);
+        this.chat.announce([...new Set(names)]);
+      }
       toast(`${LABEL[key]}: going live on ${n} destination${n === 1 ? '' : 's'}`, 'ok');
     } catch (e) { toast(`Couldn’t start ${key} stream: ${e.message}`, 'error', 8000); }
     this.renderMonitors(); this.renderControls();
@@ -389,7 +412,8 @@ class App {
     const keys = CANVAS_KEYS.filter((k) => this.destsFor(k).some((d) => d.enabled !== false && d.hasKey));
     if (!keys.length) { toast('Add a destination to go live.'); settingsDialog(this, 'destinations'); return; }
     if (keys.some((k) => this.isLive(k))) { for (const k of CANVAS_KEYS) if (this.isLive(k)) await this.stopLive(k); return; }
-    for (const k of keys) await this.goLive(k);
+    this.goingLiveAll = true;
+    try { for (const k of keys) await this.goLive(k); } finally { this.goingLiveAll = false; }
   }
 
   async toggleRecord(key) {
@@ -424,6 +448,11 @@ class App {
   bindChrome() {
     $('#btnImport').addEventListener('click', () => obsImportDialog(this));
     $('#btnSettings').addEventListener('click', () => settingsDialog(this));
+    $('#btnChat').addEventListener('click', async () => {
+      const open = !(this.settings.chat && this.settings.chat.panelOpen !== false);
+      this.settings = await window.api.saveSettings({ chat: { ...(this.settings.chat || {}), panelOpen: open } });
+      this.applyChatPanel();
+    });
     this.$addBtn = $('#srcAdd');
     $('#srcAdd').addEventListener('click', (e) => { const r = e.currentTarget.getBoundingClientRect(); this.addSourceMenu(r.left, r.bottom + 4); });
     $('#srcRemove').addEventListener('click', () => { const it = this.selectedItem(); if (it) this.removeItem(it); });

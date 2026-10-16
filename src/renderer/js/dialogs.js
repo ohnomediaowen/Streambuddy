@@ -1,6 +1,7 @@
 // Modal dialogs: source properties, settings, destinations, OBS import, transform.
 import { h, clear, icon, toast } from './dom.js';
 import { SOURCE_TYPES } from './runtime.js';
+import { CHAT_PLATFORMS } from './chat.js';
 
 const L = window.SBLayout;
 
@@ -223,6 +224,19 @@ export async function sourceProperties(app, src, { isNew = false } = {}) {
       if (!isNew) extra.append(h('button', { class: 'btn', type: 'button', onClick: () => window.api.browser.refresh(src.id) }, icon('refresh'), ' Refresh page'));
       break;
     }
+    case 'chat':
+      extra.append(h('p', { class: 'muted' }, 'Shows the combined chat from every connected platform. Connect chats in Settings → Chat.'));
+      extra.append(h('div', { class: 'grid3' },
+        field('Width', num(s.width || 520, (v) => { s.width = v; }, { min: 100, max: 3840 })),
+        field('Height', num(s.height || 720, (v) => { s.height = v; }, { min: 100, max: 3840 })),
+        field('Text size', num(s.size || 30, (v) => { s.size = v; }, { min: 10, max: 120 }))));
+      extra.append(h('div', { class: 'grid2' },
+        field('Messages shown', num(s.maxMessages || 12, (v) => { s.maxMessages = v; }, { min: 1, max: 50 })),
+        field('Hide messages after (seconds, 0 = never)', num(s.fadeAfter || 0, (v) => { s.fadeAfter = v; }, { min: 0, max: 600 }))));
+      extra.append(colorField('Bubble background', s.background || 'rgba(10, 14, 20, 0.55)', (v) => { s.background = v; }));
+      extra.append(colorField('Text color', s.textColor || '#ffffff', (v) => { s.textColor = v; }, false));
+      extra.append(check('Show platform color dot', s.showPlatform !== false, (v) => { s.showPlatform = v; }));
+      break;
     case 'scene':
       extra.append(h('p', { class: 'muted' }, 'This scene is shown as a layer. Its layout comes from its own horizontal arrangement.'));
       break;
@@ -323,7 +337,9 @@ export function destinationDialog(app, dest, canvasKey) {
 export function settingsDialog(app, tab = 'destinations') {
   const s = JSON.parse(JSON.stringify(app.settings));
   const live = app.isEncoding();
-  const tabs = [['destinations', 'Destinations'], ['video', 'Video'], ['output', 'Encoding'], ['recording', 'Recording'], ['audio', 'Audio'], ['about', 'About']];
+  const tabs = [['destinations', 'Destinations'], ['chat', 'Chat'], ['video', 'Video'], ['output', 'Encoding'], ['recording', 'Recording'], ['audio', 'Audio'], ['about', 'About']];
+  s.chat = s.chat || { connections: [] };
+  s.chat.connections = s.chat.connections || [];
   const nav = h('nav', { class: 'tabs', role: 'tablist' });
   const pane = h('div', { class: 'tab-pane' });
   const show = (id) => {
@@ -360,6 +376,48 @@ export function settingsDialog(app, tab = 'destinations') {
         }
         return h('div', { class: 'form' }, list, h('div', { class: 'row' },
           h('button', { class: 'btn btn-primary', onClick: () => { closeRef.close(); destinationDialog(app, null, 'horizontal'); } }, icon('plus'), ' Add destination')));
+      }
+      case 'chat': {
+        const list = h('div', { class: 'dest-list' });
+        const redraw = () => {
+          clear(list);
+          if (!s.chat.connections.length) list.append(h('p', { class: 'muted' }, 'No chats connected yet.'));
+          s.chat.connections.forEach((c) => {
+            const p = CHAT_PLATFORMS[c.platform] || CHAT_PLATFORMS.custom;
+            list.append(h('div', { class: 'dest-row' },
+              h('span', { class: 'canvas-dot', style: { background: p.color } }),
+              h('div', { class: 'dest-meta' }, h('strong', null, c.label || p.label), h('span', { class: 'muted' }, c.channel)),
+              h('button', { class: 'btn', onClick: () => { s.chat.connections = s.chat.connections.filter((x) => x !== c); redraw(); } }, 'Remove')));
+          });
+        };
+        redraw();
+        const add = { platform: 'twitch', channel: '' };
+        const chIn = text('', (v) => { add.channel = v; }, { placeholder: CHAT_PLATFORMS.twitch.placeholder, 'aria-label': 'Channel' });
+        const chLabel = h('span', { class: 'field-label' }, CHAT_PLATFORMS.twitch.ask);
+        const platSel = select(Object.entries(CHAT_PLATFORMS).map(([k, p]) => [k, p.label]), add.platform, (v) => {
+          add.platform = v; chIn.placeholder = CHAT_PLATFORMS[v].placeholder; chLabel.textContent = CHAT_PLATFORMS[v].ask;
+        });
+        const hookIn = text(s.chat.discordWebhook || '', (v) => { s.chat.discordWebhook = v.trim(); }, { placeholder: 'https://discord.com/api/webhooks/…' });
+        return h('div', { class: 'form' },
+          h('p', { class: 'muted' }, 'Connected chats appear in the Chat panel: each in its own tab (sign in there to reply) and merged together under All. Add a “Chat on stream” source to show them on your canvases.'),
+          list,
+          h('div', { class: 'add-chat' },
+            field('Platform', platSel),
+            h('label', { class: 'field' }, chLabel, chIn),
+            h('button', { class: 'btn btn-primary', onClick: () => {
+              if (!add.channel.trim()) { toast('Enter a channel, username or link.', 'error'); return; }
+              s.chat.connections.push({ id: L.uid('chat'), platform: add.platform, channel: add.channel.trim() });
+              add.channel = ''; chIn.value = ''; redraw();
+            } }, icon('plus'), ' Add chat')),
+          h('fieldset', null, h('legend', null, 'Discord'),
+            h('p', { class: 'field-hint' }, 'To read and reply in a Discord channel, add it above with its channel link. To post a message to your server when you go live, paste a webhook (Server Settings → Integrations → Webhooks → New Webhook → Copy URL).'),
+            field('Webhook URL', hookIn),
+            check('Post when I go live', s.chat.announce !== false, (v) => { s.chat.announce = v; }),
+            field('Message', text(s.chat.announceText || '🔴 I’m live now!', (v) => { s.chat.announceText = v; })),
+            h('div', { class: 'row' }, h('button', { class: 'btn', onClick: async () => {
+              if (!s.chat.discordWebhook) { toast('Paste a webhook URL first.', 'error'); return; }
+              try { await window.api.chatAnnounce(s.chat.discordWebhook, 'Stream Buddy test message ✅'); toast('Test message sent to Discord', 'ok'); } catch (e) { toast(e.message, 'error'); }
+            } }, 'Send test message'))));
       }
       case 'video':
         return h('div', { class: 'form' },

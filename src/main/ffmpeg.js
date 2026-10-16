@@ -51,7 +51,10 @@ async function probeEncoders(ffmpeg) {
     if (test.code === 0) working.push(enc);
   }
   if (/\blibx264\b/.test(list.out)) working.push('libx264');
-  return { ok: true, encoders: working.map((id) => ({ id, label: LABELS[id] || id })) };
+  const prot = await run(ffmpeg, ['-hide_banner', '-protocols']);
+  const outputs = (prot.out.split('Output:')[1] || '');
+  const rtmps = /^\s*rtmps\s*$/m.test(outputs);
+  return { ok: true, rtmps, encoders: working.map((id) => ({ id, label: LABELS[id] || id })) };
 }
 
 module.exports = { findFfmpeg, probeEncoders };

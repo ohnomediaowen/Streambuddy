@@ -15,6 +15,7 @@ export const SOURCE_TYPES = {
   text: { label: 'Text', icon: 'text', video: true, audio: false },
   color: { label: 'Color', icon: 'color', video: true, audio: false },
   browser: { label: 'Browser source (alerts, chat)', icon: 'globe', video: true, audio: false },
+  chat: { label: 'Chat on stream', icon: 'chat', video: true, audio: false },
   scene: { label: 'Scene', icon: 'layers', video: true, audio: false },
   unsupported: { label: 'Unsupported OBS source', icon: 'warn', video: true, audio: false },
 };
@@ -304,6 +305,74 @@ class BrowserRuntime extends BaseRuntime {
   destroy() { super.destroy(); window.api.browser.destroy(this.src.id); }
 }
 
+// Draws the combined chat feed onto the canvas (great for vertical streams).
+const PLAT_COLORS = { twitch: '#a970ff', youtube: '#ff3355', kick: '#53fc18', tiktok: '#25f4ee', facebook: '#4c8dff', instagram: '#ff4f9a', discord: '#7b86ff', custom: '#9aa6b8' };
+class ChatRuntime extends BaseRuntime {
+  async init() {
+    this.el = document.createElement('canvas');
+    this.render();
+    this.ready = true;
+    if (this.ctx.chat) this.off = this.ctx.chat.onMessage(() => this.render());
+    this.timer = setInterval(() => { if ((this.src.settings || {}).fadeAfter) this.render(); }, 1000);
+  }
+  render() {
+    const s = this.src.settings || {};
+    const W = s.width || 520, H = s.height || 720;
+    const c = this.el;
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    this.nativeW = W; this.nativeH = H;
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, W, H);
+    const size = s.size || 30, pad = Math.round(size * 0.5), lh = Math.round(size * 1.3);
+    const font = `600 ${size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    const bodyFont = `400 ${size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    const now = Date.now();
+    let msgs = this.ctx.chat ? this.ctx.chat.messages.slice(-(s.maxMessages || 12)) : [];
+    if (s.fadeAfter) msgs = msgs.filter((m) => now - m.time < s.fadeAfter * 1000);
+    // lay out bottom-up with word wrap
+    const blocks = [];
+    for (const m of msgs) {
+      g.font = font;
+      const aw = g.measureText(m.author + '  ').width + (s.showPlatform !== false ? size * 0.8 : 0);
+      g.font = bodyFont;
+      const words = String(m.text).split(/\s+/);
+      const lines = []; let line = ''; let first = true;
+      for (const w of words) {
+        const test = line ? line + ' ' + w : w;
+        const max = W - pad * 2 - (first ? aw : 0);
+        if (g.measureText(test).width > max && line) { lines.push({ t: line, first }); first = false; line = w; } else line = test;
+      }
+      lines.push({ t: line, first });
+      blocks.push({ m, aw, lines });
+    }
+    let y = H - pad;
+    const drawn = [];
+    for (let i = blocks.length - 1; i >= 0; i--) {
+      const hgt = blocks[i].lines.length * lh + pad * 0.6;
+      if (y - hgt < 0) break;
+      y -= hgt;
+      drawn.push({ ...blocks[i], y });
+    }
+    for (const b of drawn) {
+      const hgt = b.lines.length * lh + pad * 0.4;
+      if (s.background && s.background !== 'transparent') {
+        g.fillStyle = s.background;
+        const r = Math.round(size * 0.35);
+        g.beginPath(); g.roundRect ? g.roundRect(pad * 0.4, b.y, W - pad * 0.8, hgt, r) : g.rect(pad * 0.4, b.y, W - pad * 0.8, hgt); g.fill();
+      }
+      g.textBaseline = 'top';
+      let x = pad;
+      const ty = b.y + pad * 0.3;
+      const pc = PLAT_COLORS[b.m.platform] || PLAT_COLORS.custom;
+      if (s.showPlatform !== false) { g.fillStyle = pc; g.beginPath(); g.arc(x + size * 0.25, ty + lh / 2 - size * 0.08, size * 0.22, 0, Math.PI * 2); g.fill(); x += size * 0.8; }
+      g.font = font; g.fillStyle = b.m.color || pc; g.fillText(b.m.author, x, ty + (lh - size) / 2);
+      g.font = bodyFont; g.fillStyle = s.textColor || '#ffffff';
+      b.lines.forEach((ln, i) => g.fillText(ln.t, ln.first ? pad + b.aw : pad, ty + i * lh + (lh - size) / 2));
+    }
+  }
+  destroy() { super.destroy(); if (this.off) this.off(); clearInterval(this.timer); }
+}
+
 class NullRuntime extends BaseRuntime {
   async init() {
     if (this.src.type === 'unsupported') this.status = `OBS source type “${this.src.obsType || '?'}” isn’t supported`;
@@ -314,7 +383,7 @@ class NullRuntime extends BaseRuntime {
 
 const CLASSES = {
   screen: ScreenRuntime, camera: CameraRuntime, audio_in: AudioInRuntime, audio_out: AudioOutRuntime,
-  image: ImageRuntime, media: MediaRuntime, text: TextRuntime, color: ColorRuntime, browser: BrowserRuntime,
+  image: ImageRuntime, media: MediaRuntime, text: TextRuntime, color: ColorRuntime, browser: BrowserRuntime, chat: ChatRuntime,
   scene: NullRuntime, unsupported: NullRuntime,
 };
 
@@ -341,7 +410,7 @@ export class RuntimeManager {
   // Recreate after settings changed
   reload(src) {
     const old = this.map.get(src.id);
-    if (old && (src.type === 'text') && old.render) { old.src = src; old.render(); this.ctx.onChange(); return old; }
+    if (old && (src.type === 'text' || src.type === 'chat') && old.render) { old.src = src; old.render(); this.ctx.onChange(); return old; }
     if (old && src.type === 'color') { old.src = src; old.updateSize(); this.ctx.onChange(); return old; }
     if (old) { old.destroy(); this.map.delete(src.id); }
     return this.ensure(src);
