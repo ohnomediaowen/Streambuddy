@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' sb:; script-src 'self' sb:; style-src 'self' sb: 'unsafe-inline'; img-src 'self' sb: data: blob:; media-src 'self' sb: blob: mediastream: https: http:; connect-src 'self' sb:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stream Buddy</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 28 20" width="28" height="20" aria-hidden="true">
+        <rect x="1" y="4" width="17" height="11" rx="2" class="bm-h"/>
+        <rect x="20" y="1" width="7" height="18" rx="2" class="bm-v"/>
+      </svg>
+      <span class="brand-name">Stream Buddy</span>
+    </div>
+    <span id="collectionName" class="collection-name"></span>
+    <span class="spacer"></span>
+    <button id="btnImport" class="btn btn-ghost">Import from OBS</button>
+    <button id="btnSettings" class="btn btn-ghost">Settings</button>
+  </header>
+
+  <main class="stage">
+    <section class="monitor monitor-h" data-key="horizontal" aria-label="Horizontal canvas">
+      <div class="monitor-head">
+        <span class="tally" aria-hidden="true"></span>
+        <h2>Horizontal</h2>
+        <span class="dims"></span>
+        <span class="spacer"></span>
+        <span class="stats" aria-live="polite"></span>
+        <button class="btn btn-small rec"></button>
+        <button class="btn btn-small go-live">Go live</button>
+      </div>
+      <div class="monitor-body"></div>
+      <div class="monitor-foot"></div>
+    </section>
+    <section class="monitor monitor-v" data-key="vertical" aria-label="Vertical canvas">
+      <div class="monitor-head">
+        <span class="tally" aria-hidden="true"></span>
+        <h2>Vertical</h2>
+        <span class="spacer"></span>
+        <button class="btn btn-small rec"></button>
+        <button class="btn btn-small go-live">Go live</button>
+      </div>
+      <div class="monitor-body"></div>
+      <div class="under"><span class="dims"></span><span class="stats" aria-live="polite"></span></div>
+      <div class="monitor-foot"></div>
+    </section>
+  </main>
+
+  <section class="dock">
+    <div class="panel panel-scenes">
+      <div class="panel-head"><h3>Scenes</h3></div>
+      <ul id="sceneList" class="list" role="listbox" aria-label="Scenes"></ul>
+      <div class="panel-tools">
+        <button id="sceneAdd" class="icon-btn" aria-label="Add scene" title="Add scene"></button>
+        <button id="sceneRemove" class="icon-btn" aria-label="Delete scene" title="Delete scene"></button>
+        <button id="sceneUp" class="icon-btn" aria-label="Move scene up" title="Move up"></button>
+        <button id="sceneDown" class="icon-btn" aria-label="Move scene down" title="Move down"></button>
+      </div>
+    </div>
+    <div class="panel panel-sources">
+      <div class="panel-head"><h3>Sources</h3><span class="legend"><span class="lg lg-h">H</span><span class="lg lg-v">V</span> show on each canvas</span></div>
+      <ul id="sourceList" class="list" role="listbox" aria-label="Sources in this scene"></ul>
+      <div class="panel-tools">
+        <button id="srcAdd" class="icon-btn" aria-label="Add source" title="Add source"></button>
+        <button id="srcRemove" class="icon-btn" aria-label="Remove source" title="Remove from scene"></button>
+        <button id="srcUp" class="icon-btn" aria-label="Move layer up" title="Move up"></button>
+        <button id="srcDown" class="icon-btn" aria-label="Move layer down" title="Move down"></button>
+        <button id="srcProps" class="icon-btn" aria-label="Source properties" title="Properties"></button>
+      </div>
+    </div>
+    <div class="panel panel-mixer">
+      <div class="panel-head"><h3>Audio mixer</h3></div>
+      <div id="mixerList" class="mixer"></div>
+    </div>
+    <div class="panel panel-controls">
+      <div class="panel-head"><h3>Controls</h3></div>
+      <div class="controls">
+        <button id="btnLiveAll" class="btn-onair"></button>
+        <div class="live-meta"><span id="liveClock" class="clock">0:00:00</span><span id="liveSummary" class="muted"></span></div>
+        <button id="btnRecAll" class="btn btn-record"></button>
+      </div>
+    </div>
+  </section>
+
+  <footer class="statusbar"><span id="statusText"></span></footer>
+  <div id="modalRoot"></div>
+
+  <script src="../shared/layout.js"></script>
+  <script type="module" src="js/boot.js"></script>
+</body>
+</html>

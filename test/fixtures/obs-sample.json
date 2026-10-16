@@ -1,0 +1,38 @@
+{
+  "name": "My Stream",
+  "current_scene": "Gameplay",
+  "current_program_scene": "Gameplay",
+  "scene_order": [{"name": "Starting Soon"}, {"name": "Gameplay"}, {"name": "Just Chatting"}],
+  "DesktopAudioDevice1": {"id": "wasapi_output_capture", "versioned_id": "wasapi_output_capture", "name": "Desktop Audio", "uuid": "da-1", "settings": {"device_id": "default"}, "volume": 0.8, "muted": false},
+  "AuxAudioDevice1": {"id": "wasapi_input_capture", "versioned_id": "wasapi_input_capture", "name": "Mic/Aux", "uuid": "mic-1", "settings": {"device_id": "{0.0.1.00000000}.{abc}"}, "volume": 1.0, "muted": false, "filters": [{"id": "noise_suppress_filter_v2", "name": "Noise"}]},
+  "sources": [
+    {"id": "scene", "versioned_id": "scene", "name": "Starting Soon", "uuid": "sc-1", "settings": {"items": [
+      {"name": "BG Color", "source_uuid": "col-1", "visible": true, "pos": {"x": 0, "y": 0}, "scale": {"x": 1, "y": 1}, "align": 5, "bounds_type": 0, "bounds": {"x": 0, "y": 0}, "rot": 0},
+      {"name": "Title", "source_uuid": "txt-1", "visible": true, "pos": {"x": 960, "y": 540}, "scale": {"x": 1, "y": 1}, "align": 0, "bounds_type": 0, "bounds": {"x": 0, "y": 0}, "rot": 0}
+    ]}},
+    {"id": "scene", "versioned_id": "scene", "name": "Gameplay", "uuid": "sc-2", "settings": {"items": [
+      {"name": "Display", "source_uuid": "disp-1", "visible": true, "pos": {"x": 0, "y": 0}, "scale": {"x": 1, "y": 1}, "align": 5, "bounds_type": 2, "bounds": {"x": 1920, "y": 1080}, "bounds_align": 0, "rot": 0},
+      {"name": "Cam Group", "source_uuid": "grp-1", "visible": true, "pos": {"x": 1500, "y": 700}, "scale": {"x": 0.5, "y": 0.5}, "align": 5, "bounds_type": 0, "bounds": {"x": 0, "y": 0}, "rot": 0},
+      {"name": "Alerts", "source_uuid": "br-1", "visible": true, "pos": {"x": 560, "y": 100}, "scale": {"x": 1, "y": 1}, "align": 5, "bounds_type": 0, "bounds": {"x": 0, "y": 0}, "rot": 0}
+    ]}},
+    {"id": "scene", "versioned_id": "scene", "name": "Just Chatting", "uuid": "sc-3", "settings": {"items": [
+      {"name": "Gameplay", "source_uuid": "sc-2", "visible": true, "pos": {"x": 0, "y": 0}, "scale": {"x": 0.5, "y": 0.5}, "align": 5, "bounds_type": 0, "bounds": {"x": 0, "y": 0}, "rot": 0},
+      {"name": "Webcam", "source_uuid": "cam-1", "visible": true, "pos": {"x": 1920, "y": 1080}, "scale": {"x": 1, "y": 1}, "align": 10, "bounds_type": 3, "bounds": {"x": 960, "y": 1080}, "rot": 0, "crop_left": 100},
+      {"name": "Ghost", "visible": true, "pos": {"x": 0, "y": 0}, "scale": {"x": 1, "y": 1}, "align": 5}
+    ]}},
+    {"id": "color_source", "versioned_id": "color_source_v3", "name": "BG Color", "uuid": "col-1", "settings": {"color": 4282664004, "width": 1920, "height": 1080}},
+    {"id": "text_gdiplus", "versioned_id": "text_gdiplus_v3", "name": "Title", "uuid": "txt-1", "settings": {"text": "Starting Soon!", "font": {"face": "Segoe UI", "size": 120, "flags": 1}, "color": 4294967295, "outline": true}},
+    {"id": "monitor_capture", "versioned_id": "monitor_capture", "name": "Display", "uuid": "disp-1", "settings": {"monitor_id": "\\\\?\\DISPLAY#1"}},
+    {"id": "dshow_input", "versioned_id": "dshow_input", "name": "Webcam", "uuid": "cam-1", "settings": {"video_device_id": "Logitech C920:\\\\?\\usb#vid"}, "filters": [{"id": "chroma_key_filter_v2"}]},
+    {"id": "image_source", "versioned_id": "image_source", "name": "Cam Frame", "uuid": "img-1", "settings": {"file": "C:/Users/me/Pictures/frame.png"}},
+    {"id": "browser_source", "versioned_id": "browser_source", "name": "Alerts", "uuid": "br-1", "settings": {"url": "https://streamlabs.com/alert-box/v3/xyz", "width": 800, "height": 600}},
+    {"id": "image_source", "versioned_id": "image_source", "name": "Unused Image", "uuid": "img-2", "settings": {"file": "x.png"}},
+    {"id": "some_plugin_source", "versioned_id": "some_plugin_source", "name": "Plugin Thing", "uuid": "pl-1", "settings": {}}
+  ],
+  "groups": [
+    {"id": "group", "versioned_id": "group", "name": "Cam Group", "uuid": "grp-1", "settings": {"cx": 800, "cy": 600, "items": [
+      {"name": "Webcam", "source_uuid": "cam-1", "visible": true, "pos": {"x": 0, "y": 0}, "scale": {"x": 1, "y": 1}, "align": 5, "bounds_type": 2, "bounds": {"x": 800, "y": 600}, "rot": 0},
+      {"name": "Cam Frame", "source_uuid": "img-1", "visible": true, "pos": {"x": 0, "y": 0}, "scale": {"x": 1, "y": 1}, "align": 5, "bounds_type": 0, "bounds": {"x": 0, "y": 0}, "rot": 0}
+    ]}}
+  ]
+}

@@ -1,0 +1,362 @@
+// Live runtimes for sources: owns the media elements / streams that the
+// compositor draws and the audio nodes the mixer controls.
+import { mediaUrl } from './dom.js';
+
+const IS_WIN = navigator.userAgent.includes('Windows');
+const IS_MAC = navigator.userAgent.includes('Macintosh');
+
+export const SOURCE_TYPES = {
+  screen: { label: 'Screen or window', icon: 'screen', video: true, audio: false },
+  camera: { label: 'Camera', icon: 'camera', video: true, audio: false },
+  audio_in: { label: 'Microphone / audio input', icon: 'mic', video: false, audio: true },
+  audio_out: { label: 'Desktop audio', icon: 'desktopAudio', video: false, audio: true },
+  image: { label: 'Image', icon: 'image', video: true, audio: false },
+  media: { label: 'Video or audio file', icon: 'film', video: true, audio: true },
+  text: { label: 'Text', icon: 'text', video: true, audio: false },
+  color: { label: 'Color', icon: 'color', video: true, audio: false },
+  browser: { label: 'Browser source (alerts, chat)', icon: 'globe', video: true, audio: false },
+  scene: { label: 'Scene', icon: 'layers', video: true, audio: false },
+  unsupported: { label: 'Unsupported OBS source', icon: 'warn', video: true, audio: false },
+};
+
+function stopStream(stream) { if (stream) for (const t of stream.getTracks()) t.stop(); }
+
+class BaseRuntime {
+  constructor(src, ctx) {
+    this.src = src; this.ctx = ctx; this.ready = false; this.status = ''; this.el = null;
+    this.nativeW = 0; this.nativeH = 0; this.hasAudio = false;
+  }
+  async init() {}
+  onActivate() {}
+  destroy() { this.ctx.audio.detach(this.src.id); }
+  get drawable() { return this.ready ? this.el : null; }
+}
+
+class VideoStreamRuntime extends BaseRuntime {
+  _useStream(stream) {
+    stopStream(this.stream);
+    this.stream = stream;
+    const v = this.el || document.createElement('video');
+    v.muted = true; v.playsInline = true; v.autoplay = true;
+    v.srcObject = new MediaStream(stream.getVideoTracks());
+    v.onloadedmetadata = () => { this.nativeW = v.videoWidth; this.nativeH = v.videoHeight; this.ready = true; this.status = ''; this.ctx.onChange(); };
+    v.onresize = () => { this.nativeW = v.videoWidth; this.nativeH = v.videoHeight; };
+    v.play().catch(() => {});
+    this.el = v;
+    const vt = stream.getVideoTracks()[0];
+    if (vt) vt.onended = () => { this.ready = false; this.status = 'Capture ended — open properties to pick it again'; this.ctx.onChange(); };
+    const at = stream.getAudioTracks();
+    if (at.length) {
+      this.hasAudio = true;
+      this.ctx.audio.attach(this.src.id, this.ctx.audio.ctx.createMediaStreamSource(new MediaStream(at)));
+    } else {
+      this.hasAudio = false;
+      this.ctx.audio.detach(this.src.id);
+    }
+  }
+  destroy() { super.destroy(); stopStream(this.stream); if (this.el) this.el.srcObject = null; }
+}
+
+class ScreenRuntime extends VideoStreamRuntime {
+  async init() {
+    const s = this.src.settings || {};
+    let id = s.captureId;
+    const list = await window.api.captureSources().catch(() => []);
+    let match = id && list.find((x) => x.id === id);
+    if (!match && (s.captureName || s.hint)) {
+      const needle = (s.captureName || s.hint).toLowerCase();
+      match = list.find((x) => x.name.toLowerCase() === needle) || list.find((x) => needle && x.name.toLowerCase().includes(needle));
+    }
+    if (!match && s.captureKind === 'screen' && !s.captureId && this.src.needsSetup) {
+      match = list.find((x) => x.kind === 'screen');
+    }
+    if (!match) { this.status = 'Choose a screen or window in properties'; return; }
+    if (match.id !== s.captureId || match.name !== s.captureName) {
+      this.ctx.patchSettings(this.src.id, { captureId: match.id, captureName: match.name });
+    }
+    const fps = this.ctx.fps();
+    const wantAudio = IS_WIN && s.captureAudio && match.kind === 'screen';
+    try {
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: wantAudio ? { mandatory: { chromeMediaSource: 'desktop' } } : false,
+          video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: match.id, maxFrameRate: fps, maxWidth: 3840, maxHeight: 2160 } },
+        });
+      } catch (legacyErr) {
+        // newer Electron: route through getDisplayMedia with the main-process picker
+        await window.api.setCaptureTarget({ id: match.id, audio: wantAudio });
+        stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: fps }, audio: wantAudio });
+      }
+      this._useStream(stream);
+      if (this.src.needsSetup) this.ctx.clearNeedsSetup(this.src.id);
+    } catch (e) {
+      this.status = IS_MAC ? 'Screen recording permission needed (System Settings → Privacy & Security)' : `Capture failed: ${e.message}`;
+    }
+  }
+}
+
+class CameraRuntime extends VideoStreamRuntime {
+  async init() {
+    const s = this.src.settings || {};
+    await window.api.askMedia('camera');
+    let devices = await navigator.mediaDevices.enumerateDevices();
+    let cams = devices.filter((d) => d.kind === 'videoinput');
+    if (cams.length && !cams[0].label) {
+      // labels are hidden until permission is granted once
+      try { stopStream(await navigator.mediaDevices.getUserMedia({ video: true })); } catch (e) { /* ignore */ }
+      devices = await navigator.mediaDevices.enumerateDevices();
+      cams = devices.filter((d) => d.kind === 'videoinput');
+    }
+    let dev = cams.find((d) => d.deviceId === s.deviceId);
+    if (!dev && (s.label || s.hint)) {
+      const needle = String(s.label || s.hint).toLowerCase().split(':')[0];
+      dev = cams.find((d) => d.label.toLowerCase() === needle) || cams.find((d) => needle && d.label.toLowerCase().includes(needle));
+    }
+    if (!dev && this.src.needsSetup) dev = cams[0];
+    if (!dev && !s.deviceId) dev = cams[0];
+    if (!dev) { this.status = cams.length ? 'Camera not found — choose one in properties' : 'No camera detected'; return; }
+    if (dev.deviceId !== s.deviceId) this.ctx.patchSettings(this.src.id, { deviceId: dev.deviceId, label: dev.label });
+    const [w, hgt] = String(s.resolution || '1920x1080').split('x').map(Number);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { deviceId: { exact: dev.deviceId }, width: { ideal: w }, height: { ideal: hgt }, frameRate: { ideal: this.ctx.fps() } },
+        audio: false,
+      });
+      this._useStream(stream);
+      if (this.src.needsSetup) this.ctx.clearNeedsSetup(this.src.id);
+    } catch (e) {
+      this.status = `Camera unavailable: ${e.message}`;
+    }
+  }
+}
+
+class AudioInRuntime extends BaseRuntime {
+  async init() {
+    const s = this.src.settings || {};
+    this.hasAudio = true;
+    await window.api.askMedia('microphone');
+    let devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
+    if (devices.length && !devices[0].label) {
+      try { stopStream(await navigator.mediaDevices.getUserMedia({ audio: true })); } catch (e) { /* ignore */ }
+      devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
+    }
+    let dev = devices.find((d) => d.deviceId === s.deviceId);
+    if (!dev && s.label) dev = devices.find((d) => d.label === s.label);
+    if (!dev) dev = devices.find((d) => d.deviceId === 'default') || devices[0];
+    if (!dev) { this.status = 'No microphone detected'; return; }
+    if (dev.deviceId !== s.deviceId) this.ctx.patchSettings(this.src.id, { deviceId: dev.deviceId, label: dev.label });
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({
+        audio: { deviceId: { exact: dev.deviceId }, echoCancellation: false, noiseSuppression: !!s.noiseSuppression, autoGainControl: false, channelCount: 2 },
+        video: false,
+      });
+      this.ctx.audio.attach(this.src.id, this.ctx.audio.ctx.createMediaStreamSource(this.stream));
+      this.ready = true;
+      if (this.src.needsSetup) this.ctx.clearNeedsSetup(this.src.id);
+    } catch (e) { this.status = `Microphone unavailable: ${e.message}`; }
+  }
+  destroy() { super.destroy(); stopStream(this.stream); }
+}
+
+class AudioOutRuntime extends BaseRuntime {
+  async init() {
+    this.hasAudio = true;
+    if (!IS_WIN) {
+      this.status = IS_MAC
+        ? 'macOS can’t capture desktop audio directly. Install a loopback device (e.g. BlackHole) and add it as a Microphone source.'
+        : 'Desktop audio capture isn’t available on this system. Add a monitor device as a Microphone source.';
+      return;
+    }
+    try {
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { mandatory: { chromeMediaSource: 'desktop' } },
+          video: { mandatory: { chromeMediaSource: 'desktop', maxWidth: 16, maxHeight: 16, maxFrameRate: 1 } },
+        });
+      } catch (legacyErr) {
+        await window.api.setCaptureTarget({ audio: true });
+        stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 1 }, audio: true });
+      }
+      if (!stream.getAudioTracks().length) throw new Error('no audio track');
+      for (const t of stream.getVideoTracks()) { t.stop(); stream.removeTrack(t); }
+      this.stream = stream;
+      this.ctx.audio.attach(this.src.id, this.ctx.audio.ctx.createMediaStreamSource(stream));
+      this.ready = true;
+    } catch (e) { this.status = `Desktop audio unavailable: ${e.message}`; }
+  }
+  destroy() { super.destroy(); stopStream(this.stream); }
+}
+
+class ImageRuntime extends BaseRuntime {
+  async init() {
+    const s = this.src.settings || {};
+    if (!s.file) { this.status = 'Choose an image file in properties'; return; }
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.decoding = 'async';
+    img.onload = () => { this.nativeW = img.naturalWidth; this.nativeH = img.naturalHeight; this.ready = true; this.status = ''; this.ctx.onChange(); };
+    img.onerror = () => { this.status = `Can’t open ${s.file}`; this.ctx.onChange(); };
+    img.src = mediaUrl(s.file);
+    this.el = img;
+  }
+}
+
+class MediaRuntime extends BaseRuntime {
+  async init() {
+    const s = this.src.settings || {};
+    const url = s.url || s.file;
+    if (!url) { this.status = 'Choose a video or audio file in properties'; return; }
+    const v = document.createElement('video');
+    v.crossOrigin = 'anonymous';
+    v.playsInline = true;
+    v.loop = !!s.loop;
+    v.preload = 'auto';
+    v.src = mediaUrl(url);
+    v.onloadedmetadata = () => {
+      this.nativeW = v.videoWidth; this.nativeH = v.videoHeight;
+      this.ready = true; this.status = this.nativeW ? '' : '(audio only)';
+      this.ctx.onChange();
+    };
+    v.onerror = () => { this.status = `Can’t play ${url}`; this.ctx.onChange(); };
+    this.el = v;
+    this.hasAudio = true;
+    try {
+      this.ctx.audio.attach(this.src.id, this.ctx.audio.ctx.createMediaElementSource(v));
+    } catch (e) { /* audio graph unavailable */ }
+    v.play().catch(() => {});
+  }
+  get drawable() { return this.ready && this.nativeW ? this.el : null; }
+  onActivate() {
+    const s = this.src.settings || {};
+    if (this.el && s.restartOnActivate !== false) { this.el.currentTime = 0; this.el.play().catch(() => {}); }
+  }
+  destroy() { super.destroy(); if (this.el) { this.el.pause(); this.el.removeAttribute('src'); this.el.load(); } }
+}
+
+class TextRuntime extends BaseRuntime {
+  async init() { this.el = document.createElement('canvas'); this.render(); this.ready = true; }
+  render() {
+    const s = this.src.settings || {};
+    const c = this.el;
+    const g = c.getContext('2d');
+    const size = Math.max(6, s.size || 64);
+    const font = `${s.italic ? 'italic ' : ''}${s.bold ? '700 ' : '400 '}${size}px "${(s.font || 'Arial').replace(/"/g, '')}", system-ui, sans-serif`;
+    g.font = font;
+    const lines = String(s.text ?? '').split('\n');
+    const lh = Math.round(size * 1.25);
+    const pad = s.outline ? Math.ceil((s.outlineSize || 2) + 2) : 2;
+    const w = Math.max(1, Math.ceil(Math.max(...lines.map((l) => g.measureText(l).width), 1)) + pad * 2);
+    const hgt = Math.max(1, lh * lines.length + pad * 2);
+    c.width = w; c.height = hgt;
+    g.font = font;
+    g.textBaseline = 'top';
+    g.lineJoin = 'round';
+    if (s.background && s.background !== 'transparent') { g.fillStyle = s.background; g.fillRect(0, 0, w, hgt); }
+    lines.forEach((line, i) => {
+      const lw = g.measureText(line).width;
+      const x = s.align === 'center' ? (w - lw) / 2 : s.align === 'right' ? w - pad - lw : pad;
+      const y = pad + i * lh + (lh - size) / 2;
+      if (s.outline) { g.strokeStyle = s.outlineColor || '#000'; g.lineWidth = (s.outlineSize || 2) * 2; g.strokeText(line, x, y); }
+      g.fillStyle = s.color || '#fff';
+      g.fillText(line, x, y);
+    });
+    this.nativeW = w; this.nativeH = hgt;
+  }
+}
+
+class ColorRuntime extends BaseRuntime {
+  async init() { this.ready = true; this.updateSize(); }
+  updateSize() {
+    const s = this.src.settings || {};
+    const H = this.ctx.canvasSize('horizontal');
+    this.nativeW = s.width || H.width; this.nativeH = s.height || H.height;
+  }
+  get drawable() { return null; }
+}
+
+class BrowserRuntime extends BaseRuntime {
+  async init() {
+    const s = this.src.settings || {};
+    this.nativeW = s.width || 800; this.nativeH = s.height || 600;
+    this.el = document.createElement('canvas');
+    this.el.width = this.nativeW; this.el.height = this.nativeH;
+    if (!s.url) { this.status = 'Enter a URL in properties'; return; }
+    this.status = 'Loading…';
+    await window.api.browser.create({ id: this.src.id, url: s.url, width: this.nativeW, height: this.nativeH, css: s.css || '', fps: s.fps || 30, audio: !!s.playAudio });
+  }
+  frame({ width, height, data }) {
+    const c = this.el;
+    if (c.width !== width || c.height !== height) { c.width = width; c.height = height; }
+    const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+    const img = new ImageData(width, height);
+    const src32 = new Uint32Array(bytes.buffer, bytes.byteOffset, (bytes.byteLength / 4) | 0);
+    const dst32 = new Uint32Array(img.data.buffer);
+    // BGRA -> RGBA
+    for (let i = 0; i < dst32.length; i++) {
+      const p = src32[i];
+      dst32[i] = (p & 0xff00ff00) | ((p & 0xff) << 16) | ((p >>> 16) & 0xff);
+    }
+    c.getContext('2d').putImageData(img, 0, 0);
+    if (!this.ready) { this.ready = true; this.status = ''; this.ctx.onChange(); }
+  }
+  destroy() { super.destroy(); window.api.browser.destroy(this.src.id); }
+}
+
+class NullRuntime extends BaseRuntime {
+  async init() {
+    if (this.src.type === 'unsupported') this.status = `OBS source type “${this.src.obsType || '?'}” isn’t supported`;
+    this.ready = true;
+  }
+  get drawable() { return null; }
+}
+
+const CLASSES = {
+  screen: ScreenRuntime, camera: CameraRuntime, audio_in: AudioInRuntime, audio_out: AudioOutRuntime,
+  image: ImageRuntime, media: MediaRuntime, text: TextRuntime, color: ColorRuntime, browser: BrowserRuntime,
+  scene: NullRuntime, unsupported: NullRuntime,
+};
+
+export class RuntimeManager {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.map = new Map();
+    window.api.on.browserFrame((f) => { const r = this.map.get(f.id); if (r && r.frame) r.frame(f); });
+    window.api.on.browserError((e) => { const r = this.map.get(e.id); if (r) { r.status = `Page failed to load: ${e.message}`; ctx.onChange(); } });
+  }
+
+  get(id) { return this.map.get(id); }
+
+  ensure(src) {
+    let r = this.map.get(src.id);
+    if (r) return r;
+    const C = CLASSES[src.type] || NullRuntime;
+    r = new C(src, this.ctx);
+    this.map.set(src.id, r);
+    r.init().catch((e) => { r.status = e.message; }).finally(() => this.ctx.onChange());
+    return r;
+  }
+
+  // Recreate after settings changed
+  reload(src) {
+    const old = this.map.get(src.id);
+    if (old && (src.type === 'text') && old.render) { old.src = src; old.render(); this.ctx.onChange(); return old; }
+    if (old && src.type === 'color') { old.src = src; old.updateSize(); this.ctx.onChange(); return old; }
+    if (old) { old.destroy(); this.map.delete(src.id); }
+    return this.ensure(src);
+  }
+
+  remove(id) {
+    const r = this.map.get(id);
+    if (r) { r.destroy(); this.map.delete(id); }
+  }
+
+  sync(collection) {
+    for (const src of Object.values(collection.sources)) {
+      const r = this.map.get(src.id);
+      if (r) r.src = src; else this.ensure(src);
+    }
+    for (const id of [...this.map.keys()]) if (!collection.sources[id]) this.remove(id);
+  }
+}
