@@ -62,7 +62,7 @@ npm test           # importer + pipeline tests (needs ffmpeg on PATH)
 npm run dist       # build an installer for the current OS into dist/
 ```
 
-Pushing a tag like `v1.0.1` builds the Windows and Mac installers on GitHub Actions and publishes them as a release. To publish a new version: bump `version` in `package.json`, commit, then `git tag v1.0.1 && git push --tags`.
+Every push to `main` builds the Windows and Mac installers on GitHub Actions and publishes them as the release for the version in `package.json`. To publish a new version, bump `version` (for example to `1.0.1`) and push.
 
 ### How it works
 
