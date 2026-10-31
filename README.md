@@ -50,13 +50,17 @@ Switch tabs with the buttons at the top or Ctrl/⌘+Alt+1 and 2.
 - **Two canvases, one show.** Every scene has a horizontal and a vertical layout. Drag and resize layers directly on either preview; each layer can be shown or hidden per canvas (the **H** and **V** buttons in Sources).
 - **Multistream.** Add any number of destinations and assign each to a canvas. Each destination runs independently: if one platform drops, it reconnects on its own and the others keep going.
 - **All your chats in one place.** Twitch, YouTube, Kick, TikTok, Facebook, Instagram and Discord chats, each in its own tab and merged into one **All** feed, plus a **Chat on stream** source.
-- **Import from OBS.** File › Import OBS Scene Collection brings scenes, sources, positions, crops, groups, nested scenes and audio devices across, with a vertical layout generated for each scene.
+- **Import from OBS Studio or Streamlabs Desktop.** **Import scenes** (top right, or File › Import OBS or Streamlabs Scenes) finds the scene collections on your computer, or opens a file:
+  - **OBS Studio** scene collections (`.json`, or Scene Collection › Export): scenes, sources, positions, crops, groups, nested scenes and audio devices.
+  - **Streamlabs Desktop** scene collections (found automatically in `slobs-client/SceneCollections`): the same, plus folders, global audio and Streamlabs' dual-output vertical layouts, and the canvas sizes they were made for.
+  - **Streamlabs `.overlay` files** (exported overlays and overlay themes): unpacked with their images and videos and fitted to your canvas. Streamlabs widgets (alerts, goals) come in as browser sources; paste each widget's URL from streamlabs.com, because overlays don't carry it.
+  - Scenes without a vertical layout get one generated to fine-tune. Filters aren't imported.
 - **Sources:** cameras, phone cameras, screen and window capture, microphones, desktop audio (Windows), show video and show audio, images, video/audio files, text, colors, browser sources (alerts, widgets), chat and scenes inside scenes.
 - **Recording** of either or both canvases (MKV, or MP4 converted when you stop), and **hardware encoding** where available.
 
 ## Quick start
 
-1. **Import from OBS** (top right) or build a scene with the **+** under Sources.
+1. **Import scenes** (top right) from OBS Studio or Streamlabs Desktop, or build a scene with the **+** under Sources.
 2. Under each preview, click **Add a horizontal destination** / **Add a vertical destination**, pick the platform and paste your stream key.
 3. Arrange the vertical layout: click a layer in the vertical preview and drag it. Right-click a layer for **Fill vertical canvas**, **Copy layout from horizontal** and more.
 4. Press **Go live everywhere**, or **Go live** on just one canvas, or put a **Go live** broadcast cue in your cue list.

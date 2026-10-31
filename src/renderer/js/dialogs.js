@@ -554,48 +554,74 @@ export function settingsDialog(app, tab = 'destinations') {
   show(tab);
 }
 
-// ---------- OBS import ----------
+// ---------- OBS / Streamlabs import ----------
 export async function obsImportDialog(app) {
   const found = await window.api.findObs();
   const H = app.settings.canvases.horizontal;
-  const opts = { file: null, baseWidth: found.baseWidth || H.width, baseHeight: found.baseHeight || H.height, matchCanvas: true };
-  const list = h('div', { class: 'obs-list' });
+  const opts = { file: null, kind: null, baseWidth: found.baseWidth || H.width, baseHeight: found.baseHeight || H.height, matchCanvas: true };
   const fileLabel = h('span', { class: 'muted' }, 'No file chosen');
-  if (found.collections.length) {
-    found.collections.forEach((c, i) => {
-      const id = 'obsc' + i;
-      list.append(h('label', { class: 'radio', for: id },
-        h('input', { type: 'radio', name: 'obsc', id, value: c.file, onChange: () => { opts.file = c.file; fileLabel.textContent = 'No file chosen'; } }),
+  const obsOnly = h('div', { class: 'form' });
+  const pick = (file, kind) => {
+    opts.file = file; opts.kind = kind;
+    obsOnly.style.display = kind === 'obs' ? '' : 'none';
+  };
+  const group = (title, list, kind) => {
+    const box = h('div', { class: 'obs-list' });
+    list.forEach((c, i) => {
+      const id = `imp-${kind}-${i}`;
+      box.append(h('label', { class: 'radio', for: id },
+        h('input', { type: 'radio', name: 'impc', id, value: c.file, onChange: () => { pick(c.file, kind); fileLabel.textContent = 'No file chosen'; } }),
         h('span', null, c.name)));
     });
-  } else {
-    list.append(h('p', { class: 'muted' }, 'No OBS installation found on this computer. Choose a scene collection file exported from OBS (Scene Collection → Export).'));
-  }
+    return field(title, box);
+  };
+  const streamlabs = found.streamlabs || [];
   const body = h('div', { class: 'form' },
-    h('p', null, 'Bring your OBS scenes over. Sources, positions and sizes are kept; a vertical layout is created for every scene so you can fine-tune it.'),
-    found.collections.length ? field('Scene collections found in OBS', list) : list,
+    h('p', null, 'Bring your OBS Studio or Streamlabs Desktop scenes over. Sources, positions, sizes and crops are kept. Streamlabs vertical (dual output) layouts come across too; other scenes get a vertical layout to fine-tune.'),
+    found.collections.length ? group('OBS Studio scene collections', found.collections, 'obs') : null,
+    streamlabs.length ? group('Streamlabs Desktop scene collections', streamlabs, 'streamlabs') : null,
+    !found.collections.length && !streamlabs.length ? h('p', { class: 'muted' }, 'No OBS Studio or Streamlabs Desktop scenes were found on this computer. Choose a file instead.') : null,
     field('Or choose a file', h('div', { class: 'row' }, h('button', { class: 'btn', onClick: async () => {
       const f = await window.api.openFile('obs');
-      if (f) { opts.file = f; fileLabel.textContent = f; list.querySelectorAll('input').forEach((i) => { i.checked = false; }); }
-    } }, 'Browse…'), fileLabel)),
+      if (!f) return;
+      pick(f, /\.overlay$/i.test(f) ? 'overlay' : 'file');
+      fileLabel.textContent = f;
+      body.querySelectorAll('input[name=impc]').forEach((i) => { i.checked = false; });
+    } }, 'Browse…'), fileLabel), 'An OBS scene collection exported as .json (Scene Collection › Export), a Streamlabs scene collection .json, or a Streamlabs .overlay file.'),
+    obsOnly,
+    check('Set my canvases to the size the scenes were made for', opts.matchCanvas, (v) => { opts.matchCanvas = v; }),
+    h('p', { class: 'field-hint' }, 'Your current scenes are backed up before importing.'));
+  obsOnly.append(
     h('div', { class: 'grid2' },
       field('OBS base canvas width', num(opts.baseWidth, (v) => { opts.baseWidth = v; }, { min: 16 })),
       field('OBS base canvas height', num(opts.baseHeight, (v) => { opts.baseHeight = v; }, { min: 16 }))),
-    found.baseWidth ? h('p', { class: 'field-hint' }, `Detected from your OBS profile: ${found.baseWidth}×${found.baseHeight}.`) : null,
-    check('Set my horizontal canvas to the same size', opts.matchCanvas, (v) => { opts.matchCanvas = v; }),
-    h('p', { class: 'field-hint' }, 'Your current scenes are backed up before importing.'));
+    found.baseWidth ? h('p', { class: 'field-hint' }, `Detected from your OBS profile: ${found.baseWidth}×${found.baseHeight}. Streamlabs files carry their own size.`) : h('p', { class: 'field-hint' }, 'Only used for OBS files; Streamlabs files carry their own size.'));
 
   modal({
-    title: 'Import from OBS', body,
+    title: 'Import from OBS or Streamlabs', body,
     actions: [
       { label: 'Cancel', onClick: (c) => c() },
       { label: 'Import', primary: true, onClick: async (c) => {
         if (!opts.file) { toast('Choose a scene collection first.', 'error'); return; }
         try {
-          if (opts.matchCanvas && (opts.baseWidth !== H.width || opts.baseHeight !== H.height)) {
-            await app.applySettings({ canvases: { horizontal: { width: opts.baseWidth, height: opts.baseHeight, outWidth: Math.min(H.outWidth, opts.baseWidth), outHeight: Math.round(Math.min(H.outWidth, opts.baseWidth) * opts.baseHeight / opts.baseWidth) } } });
+          // Overlays fit any size, so they're laid out on the current canvases.
+          const cur = app.settings.canvases;
+          const res = await window.api.importObs({ file: opts.file, baseWidth: opts.kind === 'overlay' ? cur.horizontal.width : opts.baseWidth, baseHeight: opts.kind === 'overlay' ? cur.horizontal.height : opts.baseHeight });
+          const b = res.base || {};
+          if (opts.matchCanvas && !app.isEncoding()) {
+            const patch = {};
+            const hb = b.horizontal;
+            if (hb && (hb.width !== cur.horizontal.width || hb.height !== cur.horizontal.height)) {
+              const ow = Math.min(cur.horizontal.outWidth, hb.width);
+              patch.horizontal = { width: hb.width, height: hb.height, outWidth: ow, outHeight: Math.round(ow * hb.height / hb.width) };
+            }
+            const vb = b.vertical;
+            if (vb && (vb.width !== cur.vertical.width || vb.height !== cur.vertical.height)) {
+              const oh = Math.min(cur.vertical.outHeight, vb.height);
+              patch.vertical = { width: vb.width, height: vb.height, outWidth: Math.round(oh * vb.width / vb.height), outHeight: oh };
+            }
+            if (Object.keys(patch).length) await app.applySettings({ canvases: patch });
           }
-          const res = await window.api.importObs({ file: opts.file, baseWidth: opts.baseWidth, baseHeight: opts.baseHeight });
           c();
           await app.loadCollection(res.collection, true);
           const needs = Object.values(res.collection.sources).filter((x) => x.needsSetup).length;

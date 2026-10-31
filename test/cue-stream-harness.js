@@ -129,7 +129,7 @@ function check(name, cond, detail = '') {
       upsertDestination: async () => state.settings, deleteDestination: async () => state.settings, revealKey: async () => '',
       captureSources: async () => [], askMedia: async () => true, openScreenSettings: async () => {},
       openFile: async () => null, chooseDir: async () => null, showItem: async () => {}, openExternal: async () => {},
-      findObs: async () => ({ collections: [] }), importObs: async () => null,
+      findObs: async () => ({ collections: [{ name: 'Main OBS scenes', file: 'a.json', source: 'obs' }], streamlabs: [{ name: 'Streamlabs Gaming', file: 'b.json', source: 'streamlabs' }, { name: 'Podcast', file: 'c.json', source: 'streamlabs' }], baseWidth: 1920, baseHeight: 1080 }), importObs: async () => null,
       out: {
         open: (c) => n('open', c), chunk: (c, sid, buf) => { n('chunk', c, sid, b64(buf)); }, close: (c) => n('close', c),
         streamStart: (c, ids) => n('streamStart', c, ids), streamStop: (c, ids) => n('streamStop', c, ids),
@@ -307,7 +307,18 @@ function check(name, cond, detail = '') {
   await page.screenshot({ path: path.join(outDir, '5-phones-dialog.png') });
   await page.keyboard.press('Escape');
 
-  // program output to the default device
+  // import dialog lists OBS and Streamlabs collections
+  await page.click('#btnImport');
+  await page.waitForTimeout(300);
+  const imp = await page.textContent('.modal');
+  check('import dialog offers OBS and Streamlabs scenes', /OBS Studio scene collections/.test(imp) && /Streamlabs Gaming/.test(imp) && /\.overlay/.test(imp));
+  await page.click('label[for="imp-streamlabs-0"]');
+  const obsFieldsHidden = await page.evaluate(() => [...document.querySelectorAll('.modal .field-label')].filter((l) => /OBS base canvas/.test(l.textContent) && l.offsetParent).length === 0);
+  check('OBS canvas fields hide for Streamlabs files', obsFieldsHidden);
+  await page.screenshot({ path: path.join(outDir, '9-import-dialog.png') });
+  await page.keyboard.press('Escape');
+
+    // program output to the default device
   const outs = await page.evaluate(async () => (await window.__app.audio.setProgramOutputs([{ deviceId: 'default', label: 'Default', channel: 0 }])).map((o) => ({ ok: o.ok, error: o.error, channels: o.channels })));
   check('program mix opens on an extra output', outs.length === 1 && outs[0].ok, JSON.stringify(outs));
   await page.click('#btnSettings');

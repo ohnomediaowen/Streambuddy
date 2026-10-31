@@ -8,6 +8,8 @@ const { OutputManager, joinStreamUrl } = require('./outputs');
 const { Store, PLATFORM_PRESETS, defaultCollection } = require('./store');
 const { findFfmpeg, probeEncoders } = require('./ffmpeg');
 const { importObsCollection, findObsCollections } = require('./obsImport');
+const { importStreamlabsCollection, importStreamlabsOverlay, isStreamlabsCollection, findStreamlabsCollections } = require('./slobsImport');
+const { extractZip } = require('./show/zip.cjs');
 const { BrowserSources } = require('./browserSources');
 const show = require('./show/index.cjs');
 const { PhoneCams } = require('./phones');
@@ -238,7 +240,7 @@ function buildMenu() {
       submenu: [
         ...showFile,
         { type: 'separator' },
-        { label: 'Import OBS Scene Collection…', click: send('import-obs') },
+        { label: 'Import OBS or Streamlabs Scenes…', click: send('import-obs') },
         { label: 'Export Scene Collection…', click: send('export') },
         { label: 'New Scene Collection', click: send('new-collection') },
         { type: 'separator' },
@@ -351,7 +353,7 @@ function registerIpc() {
     const filters = {
       image: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'] }],
       media: [{ name: 'Video / Audio', extensions: ['mp4', 'mov', 'm4v', 'webm', 'mkv', 'mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac'] }],
-      obs: [{ name: 'OBS Scene Collection', extensions: ['json'] }],
+      obs: [{ name: 'OBS or Streamlabs scene collection', extensions: ['json', 'overlay'] }, { name: 'Streamlabs overlay', extensions: ['overlay'] }],
       html: [{ name: 'Web page', extensions: ['html', 'htm'] }],
     }[kind] || [];
     const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [...filters, { name: 'All files', extensions: ['*'] }] });
@@ -364,11 +366,37 @@ function registerIpc() {
   ipcMain.handle('shell:showItem', (_e, f) => shell.showItemInFolder(f));
   ipcMain.handle('shell:openExternal', (_e, url) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); });
 
-  ipcMain.handle('obs:find', () => findObsCollections());
-  ipcMain.handle('obs:import', (_e, { file, baseWidth, baseHeight }) => {
-    const json = fs.readFileSync(file, 'utf8');
+  ipcMain.handle('obs:find', () => {
+    const r = findObsCollections();
+    r.collections = r.collections.map((c) => ({ ...c, source: 'obs' }));
+    r.streamlabs = findStreamlabsCollections();
+    return r;
+  });
+  // OBS scene collections (.json), Streamlabs scene collections (.json) and Streamlabs overlays (.overlay).
+  ipcMain.handle('obs:import', async (_e, { file, baseWidth, baseHeight }) => {
     const V = store.settings.canvases.vertical;
-    return importObsCollection(json, { baseWidth, baseHeight, verticalWidth: V.width, verticalHeight: V.height });
+    const opts = { baseWidth, baseHeight, verticalWidth: V.width, verticalHeight: V.height };
+    if (/\.overlay$/i.test(file)) {
+      // Unpack next to the user's settings so the overlay's images and videos stay available.
+      const name = path.basename(file).replace(/\.overlay$/i, '');
+      const root = path.join(app.getPath('userData'), 'Imported overlays');
+      let dir = path.join(root, name.replace(/[\\/:*?"<>|]/g, '-'));
+      for (let n = 2; fs.existsSync(dir); n++) dir = path.join(root, `${name.replace(/[\\/:*?"<>|]/g, '-')} ${n}`);
+      await extractZip(file, dir);
+      log(`unpacked overlay ${file} -> ${dir}`);
+      return importStreamlabsOverlay(dir, { ...opts, name });
+    }
+    const json = fs.readFileSync(file, 'utf8');
+    let raw;
+    try { raw = JSON.parse(json); } catch (e) { throw new Error('This file is not a scene collection (it is not valid JSON).'); }
+    if (isStreamlabsCollection(raw)) {
+      const name = (findStreamlabsCollections().find((c) => path.resolve(c.file) === path.resolve(file)) || {}).name;
+      return importStreamlabsCollection(raw, { ...opts, name });
+    }
+    const res = importObsCollection(raw, opts);
+    res.base = { horizontal: { width: baseWidth, height: baseHeight }, vertical: null };
+    res.format = 'obs';
+    return res;
   });
   ipcMain.handle('collection:replace', (_e, c) => {
     const backup = store.backupCollection();

@@ -310,4 +310,4 @@ function findObsCollections() {
   return result;
 }
 
-module.exports = { importObsCollection, findObsCollections, obsColor, convertTransform, composeIntoGroup, parseIni };
+module.exports = { importObsCollection, findObsCollections, obsColor, convertSource, convertTransform, composeIntoGroup, parseIni };
