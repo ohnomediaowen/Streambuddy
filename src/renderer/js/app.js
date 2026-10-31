@@ -1,4 +1,4 @@
-import { h, $, clear, icon, fmtDuration, toast } from './dom.js';
+import { h, $, clear, icon, fmtDuration, toast, mediaUrl } from './dom.js';
 import { AudioEngine } from './audio.js';
 import { RuntimeManager, SOURCE_TYPES } from './runtime.js';
 import { Compositor, CANVAS_KEYS } from './compositor.js';
@@ -9,7 +9,7 @@ import { ShowHost } from './show-host.js';
 import { PhoneManager } from './phones.js';
 import {
   sourceProperties, transformDialog, destinationDialog, settingsDialog, obsImportDialog,
-  confirmDialog, promptDialog, contextMenu, phonesDialog,
+  confirmDialog, promptDialog, contextMenu, phonesDialog, stingerDialog, hotkeyDialog, keyCombo,
 } from './dialogs.js';
 
 const L = window.SBLayout;
@@ -50,12 +50,22 @@ class App {
     this.compositor = new Compositor({
       getCollection: () => this.collection, getSettings: () => this.settings, runtimes: this.runtimes, markDirty: () => this.markDirty(),
       getTakes: () => this.showHost.programTakes(),
+      getPreviewId: () => (this.studioMode ? this.collection.previewSceneId : null),
     });
+    // Each monitor has a Preview screen (studio mode only) and a Program screen.
+    this.screens = {};
+    for (const k of CANVAS_KEYS) {
+      const body = $(`.monitor[data-key="${k}"] .monitor-body`);
+      const pv = h('div', { class: 'screen screen-pv' }, h('span', { class: 'screen-label' }, 'Preview'));
+      const pg = h('div', { class: 'screen screen-pg' }, h('span', { class: 'screen-label' }, 'Program'));
+      body.append(pv, pg);
+      this.screens[k] = { pv, pg };
+    }
     this.captures = {};
     this.editors = {};
     for (const k of CANVAS_KEYS) {
       this.captures[k] = new CaptureController({ key: k, canvas: this.compositor.canvases[k], audio: this.audio, getSettings: () => this.settings, onState: () => this.renderMonitors(), onComposited: (fn) => this.compositor.onComposited(fn) });
-      this.editors[k] = new PreviewEditor({ key: k, host: $(`.monitor[data-key="${k}"] .monitor-body`), program: this.compositor.canvases[k], app: this });
+      this.editors[k] = new PreviewEditor({ key: k, host: this.screens[k].pg, program: this.compositor.canvases[k], app: this });
     }
     this.compositor.onFrame = () => { for (const k of CANVAS_KEYS) if (this.editors[k].drag) this.editors[k].draw(); };
     this.normalizeCollection();
@@ -77,6 +87,7 @@ class App {
     window.api.on.menu((cmd) => this.menu(cmd));
 
     this.bindChrome();
+    this.applyStudioMode(!!this.settings.studioMode);
     this.showHost.mount($('#showView'));
     this.phones.onChange(() => { this.updateTally(); if (this._phonesDialog) this._phonesDialog.refresh(); });
     setInterval(() => this.updateTally(), 1000);
@@ -200,8 +211,17 @@ class App {
 
   currentScene() { return this.collection.scenes.find((s) => s.id === this.collection.currentSceneId); }
 
+  // The scene being edited: the preview in studio mode, otherwise what's on program.
+  editScene() {
+    if (this.studioMode) {
+      const pv = this.collection.scenes.find((s) => s.id === this.collection.previewSceneId);
+      if (pv) return pv;
+    }
+    return this.currentScene();
+  }
+
   selectedItem() {
-    const sc = this.currentScene();
+    const sc = this.editScene();
     return sc ? sc.items.find((i) => i.id === this.selectedId) || null : null;
   }
 
@@ -273,7 +293,7 @@ class App {
     const id = L.uid('scene');
     this.collection.sources[id] = { id, name, type: 'scene', settings: {} };
     this.collection.scenes.push({ id, name, items: [] });
-    this.switchScene(id);
+    this.pickScene(id);
     this.commit();
   }
 
@@ -303,6 +323,7 @@ class App {
     delete c.sources[sc.id];
     for (const s of c.scenes) s.items = s.items.filter((i) => i.sourceId !== sc.id);
     if (c.currentSceneId === sc.id) c.currentSceneId = c.scenes[0].id;
+    if (c.previewSceneId === sc.id) c.previewSceneId = c.currentSceneId;
     this.gcSources();
     this.commit();
   }
@@ -315,14 +336,167 @@ class App {
     this.commit();
   }
 
-  switchScene(id) {
-    if (id === this.collection.currentSceneId) return;
-    this.compositor.switchScene(id);
-    this.selectedId = null;
+  // Puts a scene on program (with the current transition, or `opts`).
+  switchScene(id, opts = null) {
+    if (id === this.collection.currentSceneId) return false;
+    if (!this.compositor.switchScene(id, opts || this.transitionOpts())) return false;
+    if (!this.studioMode) this.selectedId = null;
     const sc = this.currentScene();
     for (const it of sc.items) { const r = this.runtimes.get(it.sourceId); if (r) r.onActivate(); }
     this.markDirty();
     this.renderAll();
+    this.updateTally();
+    return true;
+  }
+
+  // A click on a scene: in studio mode it goes to preview, otherwise straight to program.
+  pickScene(id) {
+    if (this.studioMode) this.setPreviewScene(id);
+    else this.switchScene(id);
+  }
+
+  setPreviewScene(id) {
+    if (this.collection.previewSceneId === id) return;
+    this.collection.previewSceneId = id;
+    this.selectedId = null;
+    this.markDirty();
+    this.renderAll();
+  }
+
+  // Studio mode: preview goes to program. With swapping on (the default), the old program scene
+  // comes back to preview, so pressing Transition again goes back and forth.
+  transition(type = null) {
+    if (!this.studioMode) return;
+    const c = this.collection;
+    const to = c.previewSceneId, from = c.currentSceneId;
+    if (!to || to === from) return;
+    if (!this.switchScene(to, this.transitionOpts(type))) return;
+    if (this.settings.swapAfterTransition !== false) c.previewSceneId = from;
+    this.markDirty();
+    this.renderAll();
+  }
+
+  transitionOpts(type = null) {
+    const tr = { type: 'fade', duration: 300, ...(this.settings.transition || {}) };
+    if (type) tr.type = type;
+    if (tr.type !== 'stinger') return tr;
+    const st = this.stinger(tr.stinger);
+    if (!st) return { ...tr, type: 'fade' };
+    return { type: 'stinger', stinger: st };
+  }
+
+  // A stinger is a short video played over the switch; the scenes change at its transition point.
+  // Its sound goes into the stream mix.
+  stinger(cfg) {
+    if (!cfg || !cfg.file) {
+      if (!this._stingerWarned) { this._stingerWarned = true; toast('Choose a stinger video first (the Stinger… button). Using a fade until then.', 'error', 6000); }
+      return null;
+    }
+    const st = this.loadStinger(cfg.file);
+    const el = st.el;
+    try { el.currentTime = 0; } catch (e) { /* not loaded yet */ }
+    el.play().catch(() => {});
+    const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration * 1000 : 3000;
+    return { el, point: Math.max(0, cfg.point || 0), duration: dur };
+  }
+
+  loadStinger(file) {
+    if (this._stinger && this._stinger.file === file) return this._stinger;
+    if (this._stinger) { this._stinger.el.pause(); this._stinger.el.removeAttribute('src'); this._stinger.el.load(); }
+    const el = document.createElement('video');
+    el.crossOrigin = 'anonymous';
+    el.preload = 'auto';
+    el.playsInline = true;
+    el.src = mediaUrl(file);
+    try { this.audio.attach('__stinger', this.audio.ctx.createMediaElementSource(el)); } catch (e) { /* picture only */ }
+    this._stinger = { file, el };
+    return this._stinger;
+  }
+
+  // ---------- studio mode ----------
+  applyStudioMode(on) {
+    this.studioMode = !!on;
+    document.body.classList.toggle('studio-mode', this.studioMode);
+    const c = this.collection;
+    if (this.studioMode && !c.scenes.some((s) => s.id === c.previewSceneId)) c.previewSceneId = c.currentSceneId;
+    this.compositor.setPreview(this.studioMode);
+    for (const k of CANVAS_KEYS) {
+      const { pv, pg } = this.screens[k];
+      if (this.studioMode) {
+        this.editors[k].mount(pv, this.compositor.previewCanvases[k]);
+        pg.append(this.compositor.canvases[k]);
+        this.fitProgram(k);
+      } else {
+        this.editors[k].mount(pg, this.compositor.canvases[k]);
+      }
+    }
+    this.selectedId = null;
+    this.renderAll();
+  }
+
+  async setStudioMode(on) {
+    this.settings = await window.api.saveSettings({ studioMode: !!on });
+    this.applyStudioMode(on);
+  }
+
+  // In studio mode the program canvas sits in its own screen, scaled to fit like the editor's.
+  fitProgram(k) {
+    if (!this.studioMode) return;
+    const host = this.screens[k].pg;
+    const c = this.compositor.canvases[k];
+    const r = host.getBoundingClientRect();
+    const s = Math.min(r.width / c.width, r.height / c.height);
+    const w = Math.max(1, Math.floor(c.width * s)), hh = Math.max(1, Math.floor(c.height * s));
+    Object.assign(c.style, { width: `${w}px`, height: `${hh}px`, left: `${Math.floor((r.width - w) / 2)}px`, top: `${Math.floor((r.height - hh) / 2)}px` });
+  }
+
+  async saveTransition(patch) {
+    const tr = { type: 'fade', duration: 300, ...(this.settings.transition || {}), ...patch };
+    this.settings = await window.api.saveSettings({ transition: tr });
+    if (tr.type === 'stinger' && tr.stinger && tr.stinger.file) this.loadStinger(tr.stinger.file); // ready before it's needed
+    this.renderSwitcher();
+  }
+
+  bindSwitcher() {
+    const types = [['cut', 'Cut'], ['fade', 'Fade'], ['fade_color', 'Fade to black'], ['slide', 'Slide'], ['wipe', 'Wipe'], ['stinger', 'Stinger']];
+    const sel = $('#transType');
+    for (const [v, l] of types) sel.append(h('option', { value: v }, l));
+    sel.addEventListener('change', () => this.saveTransition({ type: sel.value }));
+    $('#transDur').addEventListener('change', (e) => { const v = Math.max(50, Math.min(10000, parseInt(e.target.value, 10) || 300)); this.saveTransition({ duration: v }); });
+    $('#btnStinger').addEventListener('click', async () => {
+      const r = await stingerDialog((this.settings.transition || {}).stinger || {});
+      if (r) this.saveTransition({ stinger: r });
+    });
+    $('#btnStudio').addEventListener('click', () => this.setStudioMode(!this.studioMode));
+    $('#btnTransition').addEventListener('click', () => this.transition());
+    $('#btnCut').addEventListener('click', () => this.transition('cut'));
+    // Switcher buttons don't take keyboard focus, so Enter / Shift+Enter keep meaning Transition / Cut.
+    for (const id of ['#btnTransition', '#btnCut', '#btnStudio']) $(id).addEventListener('mousedown', (e) => e.preventDefault());
+    for (const k of CANVAS_KEYS) new ResizeObserver(() => this.fitProgram(k)).observe(this.screens[k].pg);
+  }
+
+  renderSwitcher() {
+    const tr = { type: 'fade', duration: 300, ...(this.settings.transition || {}) };
+    $('#transType').value = tr.type;
+    const dur = $('#transDur');
+    if (document.activeElement !== dur) dur.value = tr.duration;
+    dur.parentElement.hidden = tr.type === 'cut' || tr.type === 'stinger';
+    $('#btnStinger').hidden = tr.type !== 'stinger';
+    $('#btnStinger').textContent = tr.stinger && tr.stinger.file ? `Stinger: ${tr.stinger.file.split(/[\\/]/).pop()}` : 'Choose stinger…';
+    const b = $('#btnStudio');
+    b.setAttribute('aria-pressed', String(!!this.studioMode));
+    b.classList.toggle('on', !!this.studioMode);
+    const same = this.collection.previewSceneId === this.collection.currentSceneId;
+    $('#btnTransition').disabled = same;
+    $('#btnCut').disabled = same;
+  }
+
+  async setSceneHotkey(sc) {
+    const combo = await hotkeyDialog(`Hotkey for “${sc.name}”`, sc.hotkey || '');
+    if (combo === null) return;
+    for (const other of this.collection.scenes) if (other !== sc && other.hotkey === combo && combo) other.hotkey = '';
+    sc.hotkey = combo;
+    this.commit();
   }
 
   // ---------- sources / items ----------
@@ -348,13 +522,13 @@ class App {
   }
 
   addExistingMenu(x, y, list) {
-    const sc = this.currentScene();
+    const sc = this.editScene();
     contextMenu(x, y, list.map((s) => ({ label: s.name, disabled: sc.items.some((i) => i.sourceId === s.id), action: () => this.placeItem(s) })));
   }
 
   async addSource(type) {
     if (type === 'scene') {
-      const sc = this.currentScene();
+      const sc = this.editScene();
       const others = this.collection.scenes.filter((s) => s.id !== sc.id);
       if (!others.length) { toast('Create another scene first, then add it here as a layer.'); return; }
       const r = this.$addBtn.getBoundingClientRect();
@@ -386,7 +560,7 @@ class App {
   }
 
   placeItem(src) {
-    const sc = this.currentScene();
+    const sc = this.editScene();
     const nat = this.compositor.sourceNative(src);
     const H = this.compositor.size('horizontal'), V = this.compositor.size('vertical');
     const item = { id: L.uid('item'), sourceId: src.id, locked: false };
@@ -411,14 +585,14 @@ class App {
       this.collection.sources[src.id] = src;
       this.runtimes.ensure(src);
     }
-    if (this.currentScene().items.some((i) => i.sourceId === src.id)) { toast(`${src.name} is already in this scene.`); return; }
+    if (this.editScene().items.some((i) => i.sourceId === src.id)) { toast(`${src.name} is already in this scene.`); return; }
     this.placeItem(src);
   }
 
   async openItemProperties(item) {
     const src = this.collection.sources[item.sourceId];
     if (!src) return;
-    if (src.type === 'scene') { this.switchScene(src.id); return; }
+    if (src.type === 'scene') { this.pickScene(src.id); return; }
     const draft = await sourceProperties(this, src);
     if (!draft) return;
     const reload = JSON.stringify(draft.settings) !== JSON.stringify(src.settings);
@@ -428,7 +602,7 @@ class App {
   }
 
   async removeItem(item) {
-    const sc = this.currentScene();
+    const sc = this.editScene();
     sc.items = sc.items.filter((i) => i !== item);
     if (this.selectedId === item.id) this.selectedId = null;
     this.gcSources();
@@ -436,7 +610,7 @@ class App {
   }
 
   moveItem(item, dir) {
-    const arr = this.currentScene().items;
+    const arr = this.editScene().items;
     const i = arr.indexOf(item);
     let j = dir === 'top' ? arr.length - 1 : dir === 'bottom' ? 0 : i + dir;
     j = Math.max(0, Math.min(arr.length - 1, j));
@@ -600,9 +774,10 @@ class App {
     $('#srcDown').addEventListener('click', () => { const it = this.selectedItem(); if (it) this.moveItem(it, -1); });
     $('#srcProps').addEventListener('click', () => { const it = this.selectedItem(); if (it) this.openItemProperties(it); });
     $('#sceneAdd').addEventListener('click', () => this.addScene());
-    $('#sceneRemove').addEventListener('click', () => this.removeScene(this.currentScene()));
-    $('#sceneUp').addEventListener('click', () => this.moveScene(this.currentScene(), -1));
-    $('#sceneDown').addEventListener('click', () => this.moveScene(this.currentScene(), 1));
+    $('#sceneRemove').addEventListener('click', () => this.removeScene(this.editScene()));
+    $('#sceneUp').addEventListener('click', () => this.moveScene(this.editScene(), -1));
+    $('#sceneDown').addEventListener('click', () => this.moveScene(this.editScene(), 1));
+    this.bindSwitcher();
     $('#btnLiveAll').addEventListener('click', () => this.goLiveAll());
     $('#btnRecAll').addEventListener('click', () => this.recordAll());
     for (const k of CANVAS_KEYS) {
@@ -620,9 +795,19 @@ class App {
     if (this.tab !== 'studio') return;
     const tag = (e.target.tagName || '').toLowerCase();
     if (['input', 'textarea', 'select'].includes(tag)) return;
+    // Scene hotkeys: to preview in studio mode, straight to program otherwise.
+    const combo = keyCombo(e);
+    const hot = combo && this.collection.scenes.find((sc) => sc.hotkey && sc.hotkey === combo);
+    if (hot && !e.repeat) { e.preventDefault(); this.pickScene(hot.id); return; }
     const it = this.selectedItem();
     const step = e.shiftKey ? 10 : 1;
     const ed = this.editors[this.activeCanvas];
+    if (e.key === 'Enter' && this.studioMode && tag !== 'button' && !e.repeat) {
+      // Enter: Transition. Shift+Enter: Cut.
+      e.preventDefault();
+      this.transition(e.shiftKey ? 'cut' : null);
+      return;
+    }
     switch (e.key) {
       case 'Delete': case 'Backspace': if (it) { e.preventDefault(); this.removeItem(it); } break;
       case 'ArrowLeft': if (it) { e.preventDefault(); ed.nudge(-step, 0); } break;
@@ -637,7 +822,7 @@ class App {
       default:
         if (/^[1-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey) {
           const sc = this.collection.scenes[parseInt(e.key, 10) - 1];
-          if (sc) this.switchScene(sc.id);
+          if (sc) this.pickScene(sc.id);
         }
     }
   }
@@ -671,6 +856,7 @@ class App {
     this.renderMixer();
     this.renderMonitors();
     this.renderControls();
+    this.renderSwitcher();
     this.drawOverlays();
   }
 
@@ -678,23 +864,28 @@ class App {
     const ul = clear($('#sceneList'));
     this.collection.scenes.forEach((sc, i) => {
       const li = h('li', {
-        class: 'row-item' + (sc.id === this.collection.currentSceneId ? ' selected' : ''),
-        tabIndex: 0, role: 'option', 'aria-selected': String(sc.id === this.collection.currentSceneId),
-        onClick: () => this.switchScene(sc.id),
-        onDblclick: () => this.renameScene(sc),
-        onKeydown: (e) => { if (e.key === 'Enter') this.switchScene(sc.id); if (e.key === 'F2') this.renameScene(sc); },
+        class: 'row-item' + (sc.id === this.editScene().id ? ' selected' : '') + (sc.id === this.collection.currentSceneId ? ' on-program' : ''),
+        tabIndex: 0, role: 'option', 'aria-selected': String(sc.id === this.editScene().id),
+        onClick: () => this.pickScene(sc.id),
+        // Studio mode: double-click sends a scene straight to program (like OBS).
+        onDblclick: () => { if (this.studioMode) { this.setPreviewScene(sc.id); this.transition(); } else this.renameScene(sc); },
+        onKeydown: (e) => { if (e.key === 'Enter') { e.stopPropagation(); this.pickScene(sc.id); } if (e.key === 'F2') this.renameScene(sc); },
         onContextmenu: (e) => {
           e.preventDefault();
           contextMenu(e.clientX, e.clientY, [
+            ...(this.studioMode ? [{ label: 'Send to program', action: () => { this.setPreviewScene(sc.id); this.transition(); } }, '-'] : []),
             { label: 'Rename…', action: () => this.renameScene(sc) },
+            { label: sc.hotkey ? `Hotkey: ${sc.hotkey}…` : 'Set hotkey…', action: () => this.setSceneHotkey(sc) },
             { label: 'Duplicate', action: () => this.duplicateScene(sc) },
             '-',
             { label: 'Delete', action: () => this.removeScene(sc) },
           ]);
         },
       },
-      h('span', { class: 'key-hint' }, i < 9 ? String(i + 1) : ''),
+      h('span', { class: 'key-hint', title: sc.hotkey ? `Hotkey ${sc.hotkey}` : '' }, sc.hotkey || (i < 9 ? String(i + 1) : '')),
       h('span', { class: 'name' }, sc.name),
+      sc.id === this.collection.currentSceneId ? h('span', { class: 'tag tag-pgm', title: 'On program' }, 'PGM') : null,
+      this.studioMode && sc.id === this.collection.previewSceneId ? h('span', { class: 'tag tag-pvw', title: 'In preview' }, 'PVW') : null,
       h('span', { class: 'count muted' }, String(sc.items.length)));
       ul.append(li);
     });
@@ -702,7 +893,7 @@ class App {
 
   renderSources() {
     const ul = clear($('#sourceList'));
-    const sc = this.currentScene();
+    const sc = this.editScene();
     if (!sc) return;
     if (!sc.items.length) {
       ul.append(h('li', { class: 'empty' }, h('p', null, 'This scene is empty.'), h('button', { class: 'btn btn-small', onClick: (e) => { const r = e.currentTarget.getBoundingClientRect(); this.addSourceMenu(r.left, r.bottom + 4); } }, icon('plus'), ' Add a source')));

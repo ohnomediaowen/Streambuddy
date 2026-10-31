@@ -377,6 +377,71 @@ function check(name, cond, detail = '') {
   await page.keyboard.press('Escape'); await page.evaluate(() => document.querySelectorAll('.ctx-menu').forEach((m) => m.remove()));
   await page.evaluate(() => { const app = window.__app; const sc = app.collection.scenes.find((x) => x.id === app.collection.currentSceneId); for (const it of sc.items) it.locked = false; app.commit(); });
 
+  // ---- switching like OBS: transitions, studio mode (preview/program), hotkeys, stinger ----
+  const sw = () => page.evaluate(() => {
+    const a = window.__app; const c = a.collection;
+    const name = (id) => (c.scenes.find((x) => x.id === id) || {}).name;
+    return { pgm: name(c.currentSceneId), pvw: name(c.previewSceneId), studio: !!a.studioMode, trans: a.compositor.trans ? a.compositor.trans.type : null,
+      editing: a.editScene().name, sourcesShown: document.querySelectorAll('#sourceList .row-item').length, editScenesItems: a.editScene().items.length };
+  });
+  const sceneRow = (name) => page.locator('#sceneList .row-item', { hasText: name });
+  const homeScene = (await sw()).pgm;
+  await page.selectOption('#transType', 'slide');
+  await page.waitForTimeout(200);
+  await page.evaluate(() => window.api.saveSettings({ transition: { type: 'slide', duration: 800 } }).then((st) => { window.__app.settings = st; }));
+  await sceneRow('Starting Soon').click();
+  const mid = await sw();
+  await page.waitForTimeout(150);
+  await page.screenshot({ path: path.join(outDir, '2c-slide-transition.png') });
+  await page.waitForTimeout(900);
+  const afterSlide = await sw();
+  check('clicking a scene switches program with the chosen transition (slide)', mid.trans === 'slide' && mid.pgm === 'Starting Soon' && afterSlide.trans === null, `${JSON.stringify(mid)} → ${afterSlide.trans}`);
+
+  await page.click('#btnStudio');
+  await page.waitForTimeout(400);
+  await sceneRow('Gameplay').click();
+  await page.waitForTimeout(300);
+  const pv = await sw();
+  check('studio mode: a scene click goes to preview, program stays', pv.studio && pv.pvw === 'Gameplay' && pv.pgm === 'Starting Soon' && pv.editing === 'Gameplay' && pv.sourcesShown === pv.editScenesItems, JSON.stringify(pv));
+  const shot = await page.evaluate(() => {
+    const px = (c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i += 4 * 1009) h = (h * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) | 0; return h; };
+    const comp = window.__app.compositor;
+    return { preview: px(comp.previewCanvases.horizontal), program: px(comp.canvases.horizontal) };
+  });
+  check('preview and program show different scenes', shot.preview !== shot.program, JSON.stringify(shot));
+  await page.screenshot({ path: path.join(outDir, '2d-studio-mode.png') });
+  await page.evaluate(() => window.api.saveSettings({ transition: { type: 'fade', duration: 300 } }).then((st) => { window.__app.settings = st; window.__app.renderSwitcher(); }));
+  await page.click('#btnTransition');
+  await page.waitForTimeout(500);
+  const t1 = await sw();
+  check('Transition sends preview to program and swaps the old program into preview', t1.pgm === 'Gameplay' && t1.pvw === 'Starting Soon', JSON.stringify(t1));
+  await page.keyboard.press('Shift+Enter');
+  await page.waitForTimeout(100);
+  const t2 = await sw();
+  check('Shift+Enter cuts back', t2.pgm === 'Starting Soon' && t2.pvw === 'Gameplay' && t2.trans === null, JSON.stringify(t2));
+  await page.evaluate(() => { const c = window.__app.collection; c.scenes.find((x) => x.name === 'Just Chatting').hotkey = 'F2'; window.__app.renderAll(); });
+  await page.keyboard.press('F2');
+  await page.waitForTimeout(100);
+  const t3 = await sw();
+  check('a scene hotkey puts that scene in preview', t3.pvw === 'Just Chatting' && t3.pgm === 'Starting Soon', JSON.stringify(t3));
+  // Stinger: a video over the switch, scenes change at its transition point.
+  await page.evaluate((file) => window.api.saveSettings({ transition: { type: 'stinger', stinger: { file, point: 400 } } }).then((st) => { window.__app.settings = st; window.__app.loadStinger(file); window.__app.renderSwitcher(); }), `${otherBase}/cors?p=${encodeURIComponent(path.join(FIX, 'clip.webm'))}`);
+  await page.waitForTimeout(800);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(150);
+  const s1 = await sw();
+  const stDur = await page.evaluate(() => window.__app._stinger.el.duration);
+  await page.waitForFunction(() => !window.__app.compositor.trans, null, { timeout: (stDur + 3) * 1000 }).catch(() => {});
+  const s2 = await sw();
+  check('stinger transition plays its video, then the new scene is on program', s1.trans === 'stinger' && s2.trans === null && s2.pgm === 'Just Chatting', `${JSON.stringify(s1)} → ${JSON.stringify(s2)} (stinger ${stDur}s)`);
+  // Back to normal mode on the scene the rest of the run expects.
+  await page.evaluate(() => window.api.saveSettings({ transition: { type: 'fade', duration: 300 } }).then((st) => { window.__app.settings = st; }));
+  await page.click('#btnStudio');
+  await page.waitForTimeout(200);
+  await sceneRow(homeScene).click();
+  await page.waitForTimeout(500);
+  check('studio mode off: one screen per canvas again', await page.evaluate(() => !window.__app.studioMode && !window.__app.compositor.previewCanvases && !document.body.classList.contains('studio-mode')));
+
   // GO 4: broadcast cue goes live on every canvas; the stream must carry the cue's tone.
   // Mute everything except the show so the level measured in the stream can only be the cue.
   await page.evaluate(() => {

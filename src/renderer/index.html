@@ -94,6 +94,18 @@
     <div class="panel panel-controls">
       <div class="panel-head"><h3>Controls</h3></div>
       <div class="controls">
+        <div class="switcher" aria-label="Scene switching">
+          <div class="sw-row">
+            <button id="btnStudio" class="btn btn-small sw-studio" aria-pressed="false" title="Studio mode: set up the next scene in Preview, then Transition it to Program">Studio mode</button>
+            <select id="transType" aria-label="Transition" title="Transition used when switching scenes"></select>
+            <label class="sw-dur" title="Transition length"><input id="transDur" type="number" min="50" max="10000" step="50" aria-label="Transition duration in milliseconds"><span class="muted">ms</span></label>
+            <button id="btnStinger" class="btn btn-small" hidden>Choose stinger…</button>
+          </div>
+          <div class="sw-go">
+            <button id="btnTransition" class="btn btn-primary" title="Preview to Program with the transition (Enter)">Transition</button>
+            <button id="btnCut" class="btn" title="Preview to Program instantly (Shift+Enter)">Cut</button>
+          </div>
+        </div>
         <button id="btnLiveAll" class="btn-onair"></button>
         <div class="live-meta"><span id="liveClock" class="clock">0:00:00</span><span id="liveSummary" class="muted"></span></div>
         <button id="btnRecAll" class="btn btn-record"></button>

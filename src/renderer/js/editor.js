@@ -9,18 +9,26 @@ const SNAP = 8; // px on screen
 export class PreviewEditor {
   constructor({ key, host, program, app }) {
     this.key = key;
-    this.host = host;
-    this.program = program;
     this.app = app;
     this.overlay = document.createElement('canvas');
     this.overlay.className = 'overlay';
     this.overlay.tabIndex = 0;
     this.overlay.setAttribute('aria-label', `${key} canvas editor`);
-    host.append(program, this.overlay);
     this.drag = null;
     this.hoverId = null;
     this._bind();
-    new ResizeObserver(() => this.layout()).observe(host);
+    this.resize = new ResizeObserver(() => this.layout());
+    this.mount(host, program);
+  }
+
+  // Edits `canvas` inside `host`: the program normally, the preview in studio mode.
+  mount(host, canvas) {
+    if (this.host) this.resize.unobserve(this.host);
+    this.host = host;
+    this.program = canvas;
+    host.append(canvas, this.overlay);
+    this.resize.observe(host);
+    this.layout();
   }
 
   layout() {
@@ -48,8 +56,7 @@ export class PreviewEditor {
   }
 
   items() {
-    const col = this.app.collection;
-    const scene = col.scenes.find((s) => s.id === col.currentSceneId);
+    const scene = this.app.editScene();
     return scene ? scene.items : [];
   }
 

@@ -5,16 +5,17 @@ export const CANVAS_KEYS = ['horizontal', 'vertical'];
 export const T_KEY = { horizontal: 'h', vertical: 'v' };
 
 export class Compositor {
-  constructor({ getCollection, getSettings, runtimes, markDirty, getTakes = () => null }) {
+  constructor({ getCollection, getSettings, runtimes, markDirty, getTakes = () => null, getPreviewId = () => null }) {
     this.getCollection = getCollection;
+    this.getPreviewId = getPreviewId;
+    this.trans = null;
+    this.previewCanvases = null;
     this.getTakes = getTakes;
     this.getSettings = getSettings;
     this.runtimes = runtimes;
     this.markDirty = markDirty;
     this.canvases = {};
     this.ctx2d = {};
-    this.prevSceneId = null;
-    this.transStart = 0;
     this.nestedCache = new Map();
     this.onFrame = null;
     this.frameListeners = new Set();
@@ -31,8 +32,9 @@ export class Compositor {
     const s = this.getSettings();
     for (const k of CANVAS_KEYS) {
       const { width, height } = s.canvases[k];
-      const c = this.canvases[k];
-      if (c.width !== width || c.height !== height) { c.width = width; c.height = height; }
+      for (const c of [this.canvases[k], this.previewCanvases && this.previewCanvases[k]]) {
+        if (c && (c.width !== width || c.height !== height)) { c.width = width; c.height = height; }
+      }
     }
   }
 
@@ -65,13 +67,40 @@ export class Compositor {
 
   stop() { clearTimeout(this.timer); this.timer = null; }
 
-  switchScene(newId) {
+  // Puts a scene on program with a transition: { type, duration (ms), stinger: { el, point (ms) } }.
+  // Types: cut, fade, fade_color (through black), slide, wipe, stinger (a video over the switch).
+  switchScene(newId, opts = null) {
     const col = this.getCollection();
-    if (col.currentSceneId === newId) return;
-    const tr = this.getSettings().transition || {};
-    this.prevSceneId = tr.type === 'cut' ? null : col.currentSceneId;
-    this.transStart = performance.now();
+    if (col.currentSceneId === newId) return false;
+    const tr = opts || this.getSettings().transition || {};
+    const type = tr.type || 'fade';
+    const from = col.currentSceneId;
     col.currentSceneId = newId;
+    if (type === 'cut' || !from) { this.trans = null; return true; }
+    this.trans = {
+      from, to: newId, type, start: performance.now(),
+      duration: Math.max(1, type === 'stinger' && tr.stinger ? tr.stinger.duration || 1000 : tr.duration || 300),
+      stinger: type === 'stinger' ? tr.stinger || null : null,
+    };
+    return true;
+  }
+
+  get transitioning() { return !!this.trans; }
+
+  // Preview canvases exist only in studio mode (they cost a second render of each canvas).
+  setPreview(on) {
+    if (!on) { this.previewCanvases = null; return; }
+    if (this.previewCanvases) return;
+    this.previewCanvases = {};
+    this.previewCtx = {};
+    for (const k of CANVAS_KEYS) {
+      const c = document.createElement('canvas');
+      c.className = 'program preview';
+      const { width, height } = this.canvases[k];
+      c.width = width; c.height = height;
+      this.previewCanvases[k] = c;
+      this.previewCtx[k] = c.getContext('2d', { alpha: false });
+    }
   }
 
   sourceNative(src) {
@@ -126,12 +155,14 @@ export class Compositor {
     const col = this.getCollection();
     if (!col) return;
     this.nestedCache.clear();
-    const tr = this.getSettings().transition || {};
-    const dur = Math.max(1, tr.duration || 300);
+    const tr = this.trans;
     let p = 1;
-    if (this.prevSceneId) {
-      p = Math.min(1, (performance.now() - this.transStart) / dur);
-      if (p >= 1) this.prevSceneId = null;
+    if (tr) {
+      const st = tr.stinger && tr.stinger.el;
+      p = Math.min(1, (performance.now() - tr.start) / tr.duration);
+      // A stinger lasts as long as its video plays.
+      const done = st ? (st.ended || (p >= 1 && (st.paused || st.currentTime >= (st.duration || 0) - 0.05))) : p >= 1;
+      if (done) { this.trans = null; if (st) st.pause(); }
     }
     const takes = this.getTakes();
     for (const k of CANVAS_KEYS) {
@@ -140,18 +171,63 @@ export class Compositor {
       g.globalAlpha = 1;
       g.fillStyle = '#000';
       g.fillRect(0, 0, width, height);
-      if (this.prevSceneId) {
-        this.drawScene(g, this.prevSceneId, k, 0);
-        g.globalAlpha = p;
-        this.drawScene(g, col.currentSceneId, k, 0);
-        g.globalAlpha = 1;
-      } else {
-        this.drawScene(g, col.currentSceneId, k, 0);
-      }
+      if (this.trans) this.drawTransition(g, this.trans, p, k, width, height);
+      else this.drawScene(g, col.currentSceneId, k, 0);
       if (takes && takes.length) this.drawTakes(g, takes, width, height);
+    }
+    // Studio mode: the preview shows the scene being set up, without transitions or video pads.
+    if (this.previewCanvases) {
+      const pid = this.getPreviewId() || col.currentSceneId;
+      for (const k of CANVAS_KEYS) {
+        const g = this.previewCtx[k];
+        const { width, height } = this.previewCanvases[k];
+        g.globalAlpha = 1;
+        g.fillStyle = '#000';
+        g.fillRect(0, 0, width, height);
+        this.drawScene(g, pid, k, 0);
+      }
     }
     for (const fn of this.frameListeners) fn();
     if (this.onFrame) this.onFrame();
+  }
+
+  drawTransition(g, tr, p, key, width, height) {
+    const ease = p * p * (3 - 2 * p);
+    switch (tr.type) {
+      case 'fade_color':
+        // Out to black over the first half, in from black over the second.
+        if (p < 0.5) { g.globalAlpha = 1 - p * 2; this.drawScene(g, tr.from, key, 0); }
+        else { g.globalAlpha = p * 2 - 1; this.drawScene(g, tr.to, key, 0); }
+        g.globalAlpha = 1;
+        break;
+      case 'slide':
+        g.save(); g.translate(-ease * width, 0); this.drawScene(g, tr.from, key, 0); g.restore();
+        g.save(); g.translate((1 - ease) * width, 0); this.drawScene(g, tr.to, key, 0); g.restore();
+        break;
+      case 'wipe':
+        this.drawScene(g, tr.from, key, 0);
+        g.save(); g.beginPath(); g.rect(0, 0, ease * width, height); g.clip(); this.drawScene(g, tr.to, key, 0); g.restore();
+        break;
+      case 'stinger': {
+        const st = tr.stinger;
+        const el = st && st.el;
+        const switched = el ? el.currentTime * 1000 >= (st.point || 0) : p >= 0.5;
+        this.drawScene(g, switched ? tr.to : tr.from, key, 0);
+        if (el && el.readyState >= 2 && el.videoWidth) {
+          // The stinger covers the whole frame (its own transparency shows the scenes through).
+          const s = Math.max(width / el.videoWidth, height / el.videoHeight);
+          const dw = el.videoWidth * s, dh = el.videoHeight * s;
+          try { g.drawImage(el, (width - dw) / 2, (height - dh) / 2, dw, dh); } catch (e) { /* frame not ready */ }
+        }
+        break;
+      }
+      case 'fade':
+      default:
+        this.drawScene(g, tr.from, key, 0);
+        g.globalAlpha = p;
+        this.drawScene(g, tr.to, key, 0);
+        g.globalAlpha = 1;
+    }
   }
 
   // Called after every composited frame (the encoders take exactly these frames).
@@ -182,7 +258,7 @@ export class Compositor {
       const t = this.transform(item, key);
       if (!t || t.visible === false) continue;
       const src = col.sources[item.sourceId];
-      if (!src) continue;
+      if (!src || (src.type === 'scene' && src.id === sceneId)) continue; // a scene can't contain itself
       g.globalAlpha = alpha;
       this.drawItem(g, src, t, key, depth);
     }
@@ -220,7 +296,6 @@ export class Compositor {
       return;
     }
     if (src.type === 'scene') {
-      if (src.id === this.getCollection().currentSceneId && depth === 0) return;
       el = this.nestedScene(src.id, depth);
       nw = el.width; nh = el.height;
     } else {
