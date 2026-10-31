@@ -1,17 +1,22 @@
 {
-  "name": "stream-buddy",
-  "productName": "Stream Buddy",
-  "version": "1.1.0",
-  "description": "Lightweight streaming studio: stream horizontal and vertical at the same time to multiple platforms. Imports OBS scene collections.",
+  "name": "cue-stream",
+  "productName": "Cue Stream",
+  "version": "2.0.0",
+  "description": "Show control and live streaming in one app: cue lists, sound pads and playlists, multistreaming to YouTube, Facebook, Instagram and TikTok, phone cameras and Dante/multi-card audio.",
   "main": "src/main/main.js",
   "author": "ohnomediaowen",
   "license": "MIT",
   "homepage": "https://github.com/ohnomediaowen/Streambuddy",
-  "repository": { "type": "git", "url": "https://github.com/ohnomediaowen/Streambuddy.git" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ohnomediaowen/Streambuddy.git"
+  },
   "scripts": {
     "start": "electron .",
-    "test": "node test/obsImport.test.js && node test/tlsTunnel.test.js && node test/pipeline.test.js",
+    "test": "node test/obsImport.test.js && node test/slobsImport.test.js && node test/tlsTunnel.test.js && node test/pipeline.test.js && node test/phones.test.js && node --test \"test/show/*.test.js\"",
+    "test:unit": "node test/obsImport.test.js && node test/slobsImport.test.js && node test/tlsTunnel.test.js && node test/phones.test.js && node --test \"test/show/*.test.js\"",
     "test:import": "node test/obsImport.test.js",
+    "test:ui": "node test/cue-stream-harness.js",
     "dist": "electron-builder --publish never",
     "dist:mac": "electron-builder --mac --publish never",
     "dist:win": "electron-builder --win --publish never"
@@ -24,27 +29,48 @@
     "electron-builder": "^26.15.3"
   },
   "build": {
-    "appId": "com.ohnomedia.streambuddy",
-    "productName": "Stream Buddy",
-    "artifactName": "Stream-Buddy-${version}-${os}-${arch}.${ext}",
-    "directories": { "buildResources": "build", "output": "dist" },
-    "files": ["src/**/*", "package.json"],
-    "asarUnpack": ["node_modules/ffmpeg-static/**"],
+    "appId": "com.ohnomedia.cuestream",
+    "productName": "Cue Stream",
+    "artifactName": "Cue-Stream-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/ffmpeg-static/**"
+    ],
     "afterPack": "build/afterPack.js",
     "mac": {
-      "target": ["dmg", "zip"],
+      "target": [
+        "dmg",
+        "zip"
+      ],
       "category": "public.app-category.video",
       "icon": "build/icon.png",
       "identity": null,
       "hardenedRuntime": false,
       "extendInfo": {
-        "NSCameraUsageDescription": "Stream Buddy uses your camera as a video source.",
-        "NSMicrophoneUsageDescription": "Stream Buddy uses your microphone as an audio source."
+        "NSCameraUsageDescription": "Cue Stream uses your camera as a video source.",
+        "NSMicrophoneUsageDescription": "Cue Stream uses your microphone as an audio source.",
+        "NSLocalNetworkUsageDescription": "Cue Stream receives phone cameras, remote control and linked computers on your local network."
       }
     },
-    "dmg": { "title": "Stream Buddy ${version}" },
+    "dmg": {
+      "title": "Cue Stream ${version}"
+    },
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "build/icon.png"
     },
     "nsis": {
@@ -52,9 +78,23 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "shortcutName": "Stream Buddy",
-      "artifactName": "Stream-Buddy-Setup-${version}.${ext}"
+      "shortcutName": "Cue Stream",
+      "artifactName": "Cue-Stream-Setup-${version}.${ext}"
     },
-    "linux": { "target": ["AppImage"], "category": "AudioVideo", "icon": "build/icon.png" }
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "AudioVideo",
+      "icon": "build/icon.png"
+    },
+    "fileAssociations": [
+      {
+        "ext": "cueline",
+        "name": "Cue Stream Show",
+        "description": "Cue Stream show file",
+        "role": "Editor"
+      }
+    ]
   }
 }

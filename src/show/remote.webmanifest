@@ -1,0 +1,10 @@
+{
+  "name": "Cue Stream Remote",
+  "short_name": "Cue Stream",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f1115",
+  "theme_color": "#0f1115",
+  "icons": [{ "src": "/icon.png", "sizes": "180x180", "type": "image/png" }, { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

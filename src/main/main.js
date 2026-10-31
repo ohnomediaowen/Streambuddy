@@ -8,19 +8,52 @@ const { OutputManager, joinStreamUrl } = require('./outputs');
 const { Store, PLATFORM_PRESETS, defaultCollection } = require('./store');
 const { findFfmpeg, probeEncoders } = require('./ffmpeg');
 const { importObsCollection, findObsCollections } = require('./obsImport');
+const { importStreamlabsCollection, importStreamlabsOverlay, isStreamlabsCollection, findStreamlabsCollections } = require('./slobsImport');
+const { extractZip } = require('./show/zip.cjs');
 const { BrowserSources } = require('./browserSources');
+const show = require('./show/index.cjs');
+const { PhoneCams } = require('./phones');
 
 const SRC_ROOT = path.join(__dirname, '..'); // .../src
 const isMac = process.platform === 'darwin';
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'sb', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
+  { scheme: 'media', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
 ]);
+
+// Cues must be able to start sound without a click first, and keep exact timing in the background.
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+// Phone cameras connect over the local network; real addresses (not mDNS names) make that reliable.
+app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
+
+// One copy at a time; double-clicking a show file while running opens it in the running copy.
+const multiple = process.argv.includes('--allow-multiple');
+const profileArg = process.argv.find((x) => x.startsWith('--profile-dir='));
+if (profileArg) app.setPath('userData', profileArg.slice('--profile-dir='.length));
+if (!multiple && !app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', (_e, argv) => {
+    if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
+    const p = show.showPathFromArgv(argv);
+    if (p) { show.openPath(p); sendToUI('menu', 'show-tab'); }
+  });
+}
+let pendingShow = show.showPathFromArgv(process.argv);
+app.on('open-file', (event, filePath) => {
+  event.preventDefault();
+  if (win) { show.openPath(filePath); sendToUI('menu', 'show-tab'); } else pendingShow = filePath;
+});
 
 let win = null;
 let store = null;
 let outputs = null;
 let browsers = null;
+let phones = null;
+let showReady = false;
 let encodersPromise = null;
 let pendingDisplay = null; // capture target for the getDisplayMedia fallback
 const ffmpegPath = findFfmpeg();
@@ -93,7 +126,7 @@ function anyLive() {
 function createWindow() {
   win = new BrowserWindow({
     width: 1480, height: 940, minWidth: 1100, minHeight: 700,
-    backgroundColor: '#0e1016', title: 'Stream Buddy', show: false,
+    backgroundColor: '#0e1016', title: 'Cue Stream', show: false,
     icon: path.join(SRC_ROOT, 'renderer', 'assets', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload.js'),
@@ -102,6 +135,9 @@ function createWindow() {
     },
   });
   win.once('ready-to-show', () => win.show());
+  showReady = false;
+  show.attachWindow(win);
+  if (pendingShow) { show.openPath(pendingShow); pendingShow = null; }
   win.loadURL('sb://app/renderer/index.html');
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) shell.openExternal(url);
@@ -109,18 +145,40 @@ function createWindow() {
   });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('sb://app/')) e.preventDefault(); });
   win.on('close', (e) => {
-    if (win.__forceClose || !anyLive()) return;
+    if (win.__forceClose) return;
     e.preventDefault();
-    const choice = dialog.showMessageBoxSync(win, {
-      type: 'warning', buttons: ['Stop and quit', 'Cancel'], defaultId: 1, cancelId: 1,
-      message: 'You are live or recording.', detail: 'Quitting will end your streams and finish any recordings.',
-    });
-    if (choice === 0) {
-      win.__forceClose = true;
-      outputs.shutdown().finally(() => { if (win && !win.isDestroyed()) win.close(); });
+    if (win.__closing) return;
+    if (anyLive()) {
+      const choice = dialog.showMessageBoxSync(win, {
+        type: 'warning', buttons: ['Stop and quit', 'Cancel'], defaultId: 1, cancelId: 1,
+        message: 'You are live or recording.', detail: 'Quitting will end your streams and finish any recordings.',
+      });
+      if (choice !== 0) return;
     }
+    win.__closing = true;
+    // The show asks about unsaved changes first; it answers with app:close-now or app:close-cancelled.
+    if (!(showReady && show.requestClose())) finishClose();
   });
-  win.on('closed', () => { win = null; browsers.destroyAll(); });
+  win.on('closed', () => { win = null; browsers.destroyAll(); if (phones) phones.detachAll(); });
+}
+
+// First launch: bring scenes, destinations and settings over from Stream Buddy if it was installed.
+function migrateFromStreamBuddy() {
+  try {
+    const dir = app.getPath('userData');
+    if (fs.existsSync(path.join(dir, 'settings.json')) || fs.existsSync(path.join(dir, 'collection.json'))) return;
+    const old = path.join(path.dirname(dir), 'Stream Buddy');
+    if (!fs.existsSync(path.join(old, 'settings.json'))) return;
+    fs.mkdirSync(dir, { recursive: true });
+    for (const f of ['settings.json', 'collection.json']) if (fs.existsSync(path.join(old, f))) fs.copyFileSync(path.join(old, f), path.join(dir, f));
+    log('copied settings and scenes from Stream Buddy');
+  } catch (e) { log('Stream Buddy migration skipped: ' + e.message); }
+}
+
+function finishClose() {
+  if (!win || win.isDestroyed()) return;
+  win.__forceClose = true;
+  outputs.shutdown().finally(() => { if (win && !win.isDestroyed()) win.close(); });
 }
 
 // Embedded chat pages: always sandboxed, always our scraper preload, https only.
@@ -161,30 +219,73 @@ async function resolveYouTubeLive(input) {
 
 function buildMenu() {
   const send = (cmd) => () => sendToUI('menu', cmd);
+  const sections = show.menuSections();
+  const pick = (label) => sections.find((x) => x.label === label || x.role === label.toLowerCase());
+  const showFile = pick('File').submenu.filter((x) => !(x.role === 'quit') && x.label !== 'Settings…');
+  while (showFile.length && showFile[showFile.length - 1].type === 'separator') showFile.pop();
+  const showView = pick('View').submenu.filter((x) => !x.role);
   const template = [
-    ...(isMac ? [{ role: 'appMenu' }] : []),
+    ...(isMac ? [{
+      label: app.name,
+      submenu: [
+        { role: 'about' }, { type: 'separator' },
+        { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: send('settings') },
+        { label: 'Show Settings…', accelerator: 'CmdOrCtrl+Shift+,', click: send('show-settings') },
+        { type: 'separator' }, { role: 'services' }, { type: 'separator' },
+        { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' },
+      ],
+    }] : []),
     {
       label: 'File',
       submenu: [
-        { label: 'Import OBS Scene Collection…', accelerator: 'CmdOrCtrl+I', click: send('import-obs') },
+        ...showFile,
+        { type: 'separator' },
+        { label: 'Import OBS or Streamlabs Scenes…', click: send('import-obs') },
         { label: 'Export Scene Collection…', click: send('export') },
         { label: 'New Scene Collection', click: send('new-collection') },
         { type: 'separator' },
         { label: 'Open Recordings Folder', click: () => shell.openPath(store.settings.recording.dir) },
-        { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: send('settings') },
-        { type: 'separator' },
-        isMac ? { role: 'close' } : { role: 'quit' },
+        ...(isMac ? [{ type: 'separator' }, { role: 'close' }] : [
+          { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: send('settings') },
+          { label: 'Show Settings…', accelerator: 'CmdOrCtrl+Shift+,', click: send('show-settings') },
+          { type: 'separator' }, { role: 'quit', label: 'Exit' },
+        ]),
       ],
     },
-    { role: 'editMenu' },
+    pick('Edit'),
+    pick('Cue'),
+    pick('Playback'),
+    {
+      label: 'Broadcast',
+      submenu: [
+        { label: 'Go Live Everywhere / End Stream', accelerator: 'CmdOrCtrl+Shift+L', click: send('live-all') },
+        { label: 'Start / Stop Recording', accelerator: 'CmdOrCtrl+Shift+R', click: send('record-all') },
+        { type: 'separator' },
+        { label: 'Connect a Phone Camera…', accelerator: 'CmdOrCtrl+Shift+C', click: send('phones') },
+        { label: 'Stream Destinations…', click: send('settings:destinations') },
+        { label: 'Audio Outputs…', click: send('settings:audio') },
+      ],
+    },
+    pick('Video'),
     {
       label: 'View',
-      submenu: [{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'togglefullscreen' }],
-    },
-    {
-      label: 'Help',
       submenu: [
-        { label: 'Stream Buddy on GitHub', click: () => shell.openExternal('https://github.com/ohnomediaowen/Streambuddy') },
+        { label: 'Studio', accelerator: 'CmdOrCtrl+Alt+1', click: send('studio-tab') },
+        { label: 'Show', accelerator: 'CmdOrCtrl+Alt+2', click: send('show-tab') },
+        { type: 'separator' },
+        ...showView,
+        { type: 'separator' },
+        { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' },
+        { role: 'togglefullscreen' },
+        ...(app.isPackaged ? [] : [{ role: 'reload' }, { role: 'toggleDevTools' }]),
+      ],
+    },
+    { role: 'windowMenu' },
+    {
+      role: 'help',
+      submenu: [
+        ...pick('Help').submenu,
+        { label: 'Cue Stream on GitHub', click: () => shell.openExternal('https://github.com/ohnomediaowen/Streambuddy') },
         { label: 'Show Log File', click: () => { const f = writeLog(); if (f) shell.showItemInFolder(f); } },
       ],
     },
@@ -194,7 +295,7 @@ function buildMenu() {
 
 function writeLog() {
   try {
-    const f = path.join(app.getPath('userData'), 'streambuddy.log');
+    const f = path.join(app.getPath('userData'), 'cuestream.log');
     fs.writeFileSync(f, logLines.join('\n'));
     return f;
   } catch (e) { return null; }
@@ -252,7 +353,7 @@ function registerIpc() {
     const filters = {
       image: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'] }],
       media: [{ name: 'Video / Audio', extensions: ['mp4', 'mov', 'm4v', 'webm', 'mkv', 'mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac'] }],
-      obs: [{ name: 'OBS Scene Collection', extensions: ['json'] }],
+      obs: [{ name: 'OBS or Streamlabs scene collection', extensions: ['json', 'overlay'] }, { name: 'Streamlabs overlay', extensions: ['overlay'] }],
       html: [{ name: 'Web page', extensions: ['html', 'htm'] }],
     }[kind] || [];
     const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [...filters, { name: 'All files', extensions: ['*'] }] });
@@ -265,11 +366,37 @@ function registerIpc() {
   ipcMain.handle('shell:showItem', (_e, f) => shell.showItemInFolder(f));
   ipcMain.handle('shell:openExternal', (_e, url) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); });
 
-  ipcMain.handle('obs:find', () => findObsCollections());
-  ipcMain.handle('obs:import', (_e, { file, baseWidth, baseHeight }) => {
-    const json = fs.readFileSync(file, 'utf8');
+  ipcMain.handle('obs:find', () => {
+    const r = findObsCollections();
+    r.collections = r.collections.map((c) => ({ ...c, source: 'obs' }));
+    r.streamlabs = findStreamlabsCollections();
+    return r;
+  });
+  // OBS scene collections (.json), Streamlabs scene collections (.json) and Streamlabs overlays (.overlay).
+  ipcMain.handle('obs:import', async (_e, { file, baseWidth, baseHeight }) => {
     const V = store.settings.canvases.vertical;
-    return importObsCollection(json, { baseWidth, baseHeight, verticalWidth: V.width, verticalHeight: V.height });
+    const opts = { baseWidth, baseHeight, verticalWidth: V.width, verticalHeight: V.height };
+    if (/\.overlay$/i.test(file)) {
+      // Unpack next to the user's settings so the overlay's images and videos stay available.
+      const name = path.basename(file).replace(/\.overlay$/i, '');
+      const root = path.join(app.getPath('userData'), 'Imported overlays');
+      let dir = path.join(root, name.replace(/[\\/:*?"<>|]/g, '-'));
+      for (let n = 2; fs.existsSync(dir); n++) dir = path.join(root, `${name.replace(/[\\/:*?"<>|]/g, '-')} ${n}`);
+      await extractZip(file, dir);
+      log(`unpacked overlay ${file} -> ${dir}`);
+      return importStreamlabsOverlay(dir, { ...opts, name });
+    }
+    const json = fs.readFileSync(file, 'utf8');
+    let raw;
+    try { raw = JSON.parse(json); } catch (e) { throw new Error('This file is not a scene collection (it is not valid JSON).'); }
+    if (isStreamlabsCollection(raw)) {
+      const name = (findStreamlabsCollections().find((c) => path.resolve(c.file) === path.resolve(file)) || {}).name;
+      return importStreamlabsCollection(raw, { ...opts, name });
+    }
+    const res = importObsCollection(raw, opts);
+    res.base = { horizontal: { width: baseWidth, height: baseHeight }, vertical: null };
+    res.format = 'obs';
+    return res;
   });
   ipcMain.handle('collection:replace', (_e, c) => {
     const backup = store.backupCollection();
@@ -284,14 +411,14 @@ function registerIpc() {
     return c;
   });
   ipcMain.handle('collection:export', async () => {
-    const r = await dialog.showSaveDialog(win, { defaultPath: `${store.collection.name || 'Stream Buddy'}.streambuddy.json`, filters: [{ name: 'Stream Buddy collection', extensions: ['json'] }] });
+    const r = await dialog.showSaveDialog(win, { defaultPath: `${store.collection.name || 'Cue Stream'}.streambuddy.json`, filters: [{ name: 'Cue Stream scene collection', extensions: ['json'] }] });
     if (r.canceled) return null;
     fs.writeFileSync(r.filePath, JSON.stringify(store.collection, null, 2));
     return r.filePath;
   });
   ipcMain.handle('collection:importNative', (_e, file) => {
     const c = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (!c || !Array.isArray(c.scenes) || !c.sources) throw new Error('Not a Stream Buddy collection');
+    if (!c || !Array.isArray(c.scenes) || !c.sources) throw new Error('Not a Cue Stream scene collection');
     return c;
   });
 
@@ -332,7 +459,7 @@ function registerIpc() {
   ipcMain.handle('chat:resolveYouTube', (_e, input) => resolveYouTubeLive(input));
   ipcMain.handle('chat:announce', async (_e, webhook, text) => {
     if (!/^https:\/\/(?:\w+\.)?(discord|discordapp)\.com\/api\/webhooks\//.test(webhook)) throw new Error('That isn’t a Discord webhook URL');
-    const res = await net.fetch(webhook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: text, username: 'Stream Buddy' }) });
+    const res = await net.fetch(webhook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: text, username: 'Cue Stream' }) });
     if (!res.ok) throw new Error(`Discord answered ${res.status}`);
     return true;
   });
@@ -342,16 +469,33 @@ function registerIpc() {
   ipcMain.handle('browser:refresh', (_e, id) => browsers.refresh(id));
   ipcMain.handle('browser:audio', (_e, id, on) => browsers.setAudio(id, on));
   ipcMain.handle('browser:destroy', (_e, id) => browsers.destroy(id));
+
+  // ---- show ----
+  ipcMain.on('show:ready', (e) => { if (win && e.sender === win.webContents) showReady = true; });
+
+  // ---- phone cameras ----
+  ipcMain.handle('phones:start', (_e, cfg) => phones.start(cfg));
+  ipcMain.handle('phones:stop', () => phones.stop());
+  ipcMain.handle('phones:info', () => phones.info());
+  ipcMain.handle('phones:answer', (_e, id, sdp) => phones.answer(id, sdp));
+  ipcMain.on('phones:command', (_e, id, cmd) => phones.command(id, cmd));
 }
 
 app.whenReady().then(() => {
+  migrateFromStreamBuddy();
   store = new Store({ dir: app.getPath('userData'), videosDir: app.getPath('videos'), safeStorage });
+  if (store.dropUnreadableKeys()) log('some copied stream keys could not be read and must be entered again');
   outputs = new OutputManager({ ffmpegPath, log });
   browsers = new BrowserSources(() => (win ? win.webContents : null));
   outputs.on('status', (s) => sendToUI('out:status', s));
   outputs.on('encoder-exit', (e) => sendToUI('out:encoder-exit', e));
   outputs.on('recording-saved', (e) => sendToUI('out:recording-saved', e));
-  log(`Stream Buddy ${app.getVersion()} on ${process.platform}/${process.arch}, ffmpeg: ${ffmpegPath}`);
+  phones = new PhoneCams({ dir: app.getPath('userData'), log, send: (ch, p) => sendToUI(ch, p) });
+  show.setup({
+    onCloseNow: () => finishClose(),
+    onCloseCancelled: () => { if (win) win.__closing = false; },
+  });
+  log(`Cue Stream ${app.getVersion()} on ${process.platform}/${process.arch}, ffmpeg: ${ffmpegPath}`);
   encodersPromise = probeEncoders(ffmpegPath).then((r) => {
     log('encoders: ' + JSON.stringify(r.encoders.map((e) => e.id)) + ' rtmps: ' + r.rtmps);
     outputs.supportsRtmps = r.rtmps !== false;
@@ -359,9 +503,9 @@ app.whenReady().then(() => {
   });
 
   session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => {
-    cb(['media', 'display-capture', 'fullscreen', 'clipboard-sanitized-write', 'speaker-selection'].includes(permission));
+    cb(['media', 'display-capture', 'fullscreen', 'clipboard-sanitized-write', 'speaker-selection', 'midi'].includes(permission));
   });
-  session.defaultSession.setPermissionCheckHandler((_wc, permission) => ['media', 'display-capture', 'fullscreen', 'clipboard-sanitized-write', 'speaker-selection'].includes(permission));
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => ['media', 'display-capture', 'fullscreen', 'clipboard-sanitized-write', 'speaker-selection', 'midi'].includes(permission));
 
   // Fallback path for screen / desktop-audio capture via getDisplayMedia.
   session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
@@ -389,6 +533,7 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
+  if (phones) phones.stop();
   outputs.shutdown().finally(() => {
     store.flush();
     writeLog();

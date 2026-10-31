@@ -25,11 +25,15 @@ function defaultSettings(videosDir) {
     encoder: 'auto',
     preset: 'veryfast',
     audioBitrate: 160,
-    recording: { dir: path.join(videosDir, 'Stream Buddy'), format: 'mkv', canvases: { horizontal: true, vertical: true } },
+    recording: { dir: path.join(videosDir, 'Cue Stream'), format: 'mkv', canvases: { horizontal: true, vertical: true } },
     destinations: [],
     transition: { type: 'fade', duration: 300 },
     monitorDeviceId: 'default',
     chat: { connections: [], discordWebhook: '', announce: true, announceText: '🔴 I’m live now!', panelOpen: true },
+    // Extra places the program mix plays: sound cards or Dante channels, e.g. { deviceId, label, channel: 0 }.
+    programOutputs: [],
+    phones: { enabled: false, port: 8765, name: '' },
+    showBar: true,
   };
 }
 
@@ -127,6 +131,18 @@ class Store {
     this.settings.destinations = this.settings.destinations.filter((d) => d.id !== id);
     this._writeSoon('settings');
     return this.publicSettings();
+  }
+
+  // Stream keys that can't be decrypted here (copied from Stream Buddy on another keychain) are dropped,
+  // so the destination asks for its key again instead of failing when you go live.
+  dropUnreadableKeys() {
+    let changed = false;
+    for (const d of this.settings.destinations) {
+      if (!d.keyEnc) continue;
+      try { this.safe.decryptString(Buffer.from(d.keyEnc, 'base64')); } catch (e) { delete d.keyEnc; changed = true; }
+    }
+    if (changed) this._writeSoon('settings');
+    return changed;
   }
 
   getKey(id) {

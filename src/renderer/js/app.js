@@ -5,9 +5,11 @@ import { Compositor, CANVAS_KEYS } from './compositor.js';
 import { CaptureController } from './capture.js';
 import { PreviewEditor } from './editor.js';
 import { ChatManager } from './chat.js';
+import { ShowHost } from './show-host.js';
+import { PhoneManager } from './phones.js';
 import {
   sourceProperties, transformDialog, destinationDialog, settingsDialog, obsImportDialog,
-  confirmDialog, promptDialog, contextMenu,
+  confirmDialog, promptDialog, contextMenu, phonesDialog,
 } from './dialogs.js';
 
 const L = window.SBLayout;
@@ -28,7 +30,12 @@ class App {
     this.liveSince = {};
     this.audio = new AudioEngine();
     this.audio.setMonitorDevice(this.settings.monitorDeviceId);
+    this.tab = 'studio';
+    this.phones = new PhoneManager();
+    this.showHost = new ShowHost(this);
     const ctx = {
+      phones: this.phones,
+      show: this.showHost,
       audio: this.audio,
       onChange: () => this.scheduleRender(),
       patchSettings: (id, patch) => { const s = this.collection.sources[id]; if (s) { s.settings = { ...s.settings, ...patch }; this.markDirty(); } },
@@ -69,6 +76,12 @@ class App {
     window.api.on.menu((cmd) => this.menu(cmd));
 
     this.bindChrome();
+    this.showHost.mount($('#showView'));
+    this.phones.onChange(() => { this.updateTally(); if (this._phonesDialog) this._phonesDialog.refresh(); });
+    setInterval(() => this.updateTally(), 1000);
+    setInterval(() => { if (this.tab === 'studio') this.showHost.renderBar(); }, 200);
+    this.applyProgramOutputs();
+    if (this.settings.phones && this.settings.phones.enabled) window.api.phones.start(this.settings.phones).catch(() => {});
     this.chat.mount($('#chatCol'));
     this.applyChatPanel();
     this.renderAll();
@@ -87,6 +100,101 @@ class App {
       sc.items = sc.items.filter((it) => c.sources[it.sourceId]);
     }
     if (!c.scenes.find((s) => s.id === c.currentSceneId)) c.currentSceneId = c.scenes[0] && c.scenes[0].id;
+    // The show's sound is on the mixer from the start (it can be muted or removed like any source).
+    if (!c.showAudioAdded) {
+      c.showAudioAdded = true;
+      if (!Object.values(c.sources).some((s) => s.type === 'show_audio')) {
+        const id = L.uid('src');
+        c.sources[id] = { id, name: 'Show audio', type: 'show_audio', global: true, settings: { bus: 'all' }, volume: 1, muted: false };
+      }
+    }
+  }
+
+  // ---------- show (cue list) ----------
+  setTab(t) {
+    if (this.tab === t) return;
+    this.tab = t;
+    document.body.classList.toggle('tab-show', t === 'show');
+    document.querySelectorAll('.view-tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
+    if (t === 'show') this.showHost.focus();
+    else { if (document.activeElement && document.activeElement.id === 'showFrame') document.activeElement.blur(); for (const k of CANVAS_KEYS) this.editors[k].layout(); this.showHost.lastState = null; }
+  }
+
+  onShowReady() {
+    for (const src of Object.values(this.collection.sources)) if (src.type === 'show_audio' && this.runtimes.get(src.id) && !this.runtimes.get(src.id).ready) this.runtimes.reload(src);
+    this.scheduleRender();
+  }
+
+  findSourcesByName(name) {
+    const n = String(name || '').trim().toLowerCase();
+    return Object.values(this.collection.sources).filter((s) => s.type !== 'scene' && s.name.trim().toLowerCase() === n);
+  }
+
+  // Broadcast cues from the show. Returns an error message for the show to flash, or nothing.
+  runBroadcast(cue) {
+    const keys = cue.canvas === 'horizontal' ? ['horizontal'] : cue.canvas === 'vertical' ? ['vertical'] : CANVAS_KEYS;
+    switch (cue.action) {
+      case 'scene': {
+        const sc = this.collection.scenes.find((x) => x.id === cue.sceneId) || this.collection.scenes.find((x) => x.name.trim().toLowerCase() === String(cue.scene || '').trim().toLowerCase());
+        if (!sc) return cue.scene ? `No scene called “${cue.scene}”` : 'This broadcast cue has no scene chosen';
+        this.switchScene(sc.id);
+        return '';
+      }
+      case 'golive': {
+        const ready = keys.filter((k) => !this.isLive(k) && this.destsFor(k).some((d) => d.enabled !== false && d.hasKey));
+        if (!ready.length && !keys.some((k) => this.isLive(k))) return 'No stream destinations are set up for that canvas';
+        (async () => { for (const k of ready) await this.goLive(k); })();
+        return '';
+      }
+      case 'endlive':
+        (async () => { for (const k of keys) if (this.isLive(k)) await this.stopLive(k); })();
+        return '';
+      case 'record':
+        (async () => { for (const k of keys) if (!this.isRecording(k)) await this.toggleRecord(k); })();
+        return '';
+      case 'stoprecord':
+        (async () => { for (const k of keys) if (this.isRecording(k)) await this.toggleRecord(k); })();
+        return '';
+      case 'show':
+      case 'hide': {
+        const srcs = this.findSourcesByName(cue.source);
+        if (!srcs.length) return cue.source ? `No source called “${cue.source}”` : 'This broadcast cue has no source chosen';
+        const ids = new Set(srcs.map((x) => x.id));
+        const vis = cue.action === 'show';
+        for (const sc of this.collection.scenes) for (const it of sc.items) {
+          if (!ids.has(it.sourceId)) continue;
+          if (keys.includes('horizontal') && it.h) it.h.visible = vis;
+          if (keys.includes('vertical') && it.v) it.v.visible = vis;
+        }
+        this.commit();
+        return '';
+      }
+      default: return 'Unknown broadcast action';
+    }
+  }
+
+  // Phones get a red tally light while they're in the scene that's on air.
+  updateTally() {
+    const sc = this.currentScene();
+    const onAir = new Set();
+    const walk = (scene, depth) => {
+      if (!scene || depth > 4) return;
+      for (const it of scene.items) {
+        const s = this.collection.sources[it.sourceId];
+        if (!s) continue;
+        const visible = (it.h && it.h.visible !== false) || (it.v && it.v.visible !== false);
+        if (!visible) continue;
+        if (s.type === 'phone' && s.settings && s.settings.phoneId) onAir.add(s.settings.phoneId);
+        if (s.type === 'scene') walk(this.collection.scenes.find((x) => x.id === s.id), depth + 1);
+      }
+    };
+    walk(sc, 0);
+    for (const p of this.phones.list()) if (p.connected || p.streaming) this.phones.setTally(p.id, onAir.has(p.id));
+  }
+
+  async applyProgramOutputs() {
+    const res = await this.audio.setProgramOutputs(this.settings.programOutputs || []);
+    for (const o of res) if (o.error) toast(`Audio output ${o.label || ''}: ${o.error}`, o.ok ? 'info' : 'error', 8000);
   }
 
   currentScene() { return this.collection.scenes.find((s) => s.id === this.collection.currentSceneId); }
@@ -138,6 +246,7 @@ class App {
     this.compositor.applySize();
     if (this.compositor._fps !== this.compositor.fps()) this.compositor.start();
     this.audio.setMonitorDevice(this.settings.monitorDeviceId);
+    this.applyProgramOutputs();
     for (const k of CANVAS_KEYS) this.editors[k].layout();
     for (const src of Object.values(this.collection.sources)) if (['color', 'scene', 'chat'].includes(src.type)) this.runtimes.reload(src);
     this.chat.sync();
@@ -227,8 +336,8 @@ class App {
   }
 
   addSourceMenu(x, y) {
-    const types = ['screen', 'camera', 'audio_in', 'audio_out', 'image', 'media', 'text', 'color', 'browser', 'chat', 'scene'];
-    const items = types.map((t) => ({ label: SOURCE_TYPES[t].label, action: () => this.addSource(t) }));
+    const types = ['camera', 'phone', 'screen', 'audio_in', 'audio_out', '-', 'show_video', 'show_audio', '-', 'image', 'media', 'text', 'color', 'browser', 'chat', 'scene'];
+    const items = types.map((t) => (t === '-' ? '-' : { label: SOURCE_TYPES[t].label, action: () => this.addSource(t) }));
     const existing = Object.values(this.collection.sources).filter((s) => s.type !== 'scene' && s.type !== 'unsupported');
     if (existing.length) {
       items.push('-');
@@ -258,6 +367,8 @@ class App {
     if (type === 'media') base.settings = { loop: true, restartOnActivate: true };
     if (type === 'chat') base.settings = { width: 520, height: 720, size: 30, maxMessages: 12, background: 'rgba(10, 14, 20, 0.55)', showPlatform: true, fadeAfter: 0 };
     if (type === 'audio_in' || type === 'audio_out') base.global = false;
+    if (type === 'show_audio') { base.global = true; base.settings = { bus: 'all' }; }
+    if (type === 'phone') base.settings = { useAudio: true };
     const draft = await sourceProperties(this, base, { isNew: true });
     if (!draft) return;
     this.collection.sources[draft.id] = draft;
@@ -290,6 +401,17 @@ class App {
     sc.items.push(item);
     this.selectedId = item.id;
     this.commit();
+  }
+
+  addPhoneSource(p) {
+    let src = Object.values(this.collection.sources).find((x) => x.type === 'phone' && x.settings && x.settings.phoneId === p.id);
+    if (!src) {
+      src = { id: L.uid('src'), name: this.uniqueName(p.name || 'Phone camera'), type: 'phone', settings: { phoneId: p.id, phoneName: p.name, useAudio: true }, volume: 1, muted: false };
+      this.collection.sources[src.id] = src;
+      this.runtimes.ensure(src);
+    }
+    if (this.currentScene().items.some((i) => i.sourceId === src.id)) { toast(`${src.name} is already in this scene.`); return; }
+    this.placeItem(src);
   }
 
   async openItemProperties(item) {
@@ -447,6 +569,14 @@ class App {
   // ---------- chrome / rendering ----------
   bindChrome() {
     $('#btnImport').addEventListener('click', () => obsImportDialog(this));
+    document.querySelectorAll('.view-tab').forEach((b) => b.addEventListener('click', () => this.setTab(b.dataset.tab)));
+    $('#btnPhones').addEventListener('click', () => phonesDialog(this));
+    const bar = $('#showBar');
+    bar.querySelector('.sb-go').addEventListener('click', () => this.showHost.action({ type: 'go' }));
+    bar.querySelector('.sb-stop').addEventListener('click', () => this.showHost.action({ type: 'stopAll' }));
+    bar.querySelector('.sb-next').addEventListener('click', () => this.setTab('show'));
+    bar.querySelector('.sb-pad').addEventListener('click', () => window.cueline.padToggle());
+    bar.querySelector('.sb-pl').addEventListener('click', () => window.cueline.playlistToggle());
     $('#btnSettings').addEventListener('click', () => settingsDialog(this));
     $('#btnChat').addEventListener('click', async () => {
       const open = !(this.settings.chat && this.settings.chat.panelOpen !== false);
@@ -477,6 +607,7 @@ class App {
 
   onKey(e) {
     if (document.querySelector('.modal-back')) return;
+    if (this.tab !== 'studio') return;
     const tag = (e.target.tagName || '').toLowerCase();
     if (['input', 'textarea', 'select'].includes(tag)) return;
     const it = this.selectedItem();
@@ -489,6 +620,10 @@ class App {
       case 'ArrowUp': if (it) { e.preventDefault(); ed.nudge(0, -step); } break;
       case 'ArrowDown': if (it) { e.preventDefault(); ed.nudge(0, step); } break;
       case 'Escape': this.select(null); break;
+      case ' ':
+        // Space runs the show from the studio too (the same GO as the Show tab).
+        if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat && tag !== 'button') { e.preventDefault(); this.showHost.action({ type: 'go' }); }
+        break;
       default:
         if (/^[1-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey) {
           const sc = this.collection.scenes[parseInt(e.key, 10) - 1];
@@ -500,6 +635,13 @@ class App {
   menu(cmd) {
     if (cmd === 'import-obs') obsImportDialog(this);
     if (cmd === 'settings') settingsDialog(this);
+    if (cmd.startsWith('settings:')) settingsDialog(this, cmd.slice(9));
+    if (cmd === 'show-settings') this.showHost.openSettings();
+    if (cmd === 'studio-tab') this.setTab('studio');
+    if (cmd === 'show-tab') this.setTab('show');
+    if (cmd === 'live-all') this.goLiveAll();
+    if (cmd === 'record-all') this.recordAll();
+    if (cmd === 'phones') phonesDialog(this);
     if (cmd === 'export') window.api.exportCollection().then((f) => f && toast(`Exported to ${f}`, 'ok'));
     if (cmd === 'new-collection') {
       confirmDialog('Start a new, empty scene collection?', { okLabel: 'Start fresh', detail: 'Your current scenes are backed up first.' }).then(async (ok) => {
@@ -742,5 +884,5 @@ const app = new App();
 window.__app = app;
 app.init().catch((e) => {
   console.error(e);
-  document.body.append(h('div', { class: 'fatal' }, `Stream Buddy failed to start: ${e.message}`));
+  document.body.append(h('div', { class: 'fatal' }, `Cue Stream failed to start: ${e.message}`));
 });

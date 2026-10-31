@@ -1,5 +1,5 @@
 // CI check: the bundled ffmpeg must support RTMPS (Facebook and Instagram
-// only accept RTMPS) and the codecs Stream Buddy uses.
+// only accept RTMPS) and the codecs Cue Stream uses.
 const { spawnSync } = require('child_process');
 const ff = require('ffmpeg-static');
 const run = (args) => spawnSync(ff, args, { encoding: 'utf8' });
@@ -19,4 +19,4 @@ const report = {
 };
 console.log(JSON.stringify(report, null, 2));
 if (!report.rtmp || !report.libx264 || !report.aac) { console.error('bundled ffmpeg is missing required features'); process.exit(1); }
-if (!report.rtmps) console.warn('::warning::bundled ffmpeg has no RTMPS; Stream Buddy will use its built-in TLS tunnel for rtmps:// destinations');
+if (!report.rtmps) console.warn('::warning::bundled ffmpeg has no RTMPS; Cue Stream will use its built-in TLS tunnel for rtmps:// destinations');

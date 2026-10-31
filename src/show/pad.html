@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <title>Sound Pad</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="pad.css">
+</head>
+<body>
+  <div id="pad-app">
+    <header class="pad-bar">
+      <div id="banks" class="banks" role="tablist"></div>
+      <button id="bank-add" class="iconbtn" title="Add a bank" aria-label="Add a bank">+</button>
+      <div class="spacer"></div>
+      <label class="pad-grid-size" title="Grid size">
+        <select id="grid-size" class="inp" aria-label="Grid size"></select>
+      </label>
+      <div class="pad-vol" title="Sound pad volume (double-click to reset)">
+        <input id="pad-vol" type="range" min="-60" max="12" step="0.5" value="0" aria-label="Sound pad volume">
+        <output id="pad-vol-val">0.0 dB</output>
+      </div>
+      <div class="pad-fade" title="Fade every playing pad out">
+        <button id="fade-pads" class="tbtn">Fade out</button>
+        <select id="fade-time" class="inp" aria-label="Fade out time"></select>
+      </div>
+      <button id="stop-pads" class="tbtn stop" title="Stop every pad"><span class="ico"></span><span class="lbl">Stop pads</span></button>
+      <button id="edit-mode" class="chip" title="Edit pads (E)">Edit</button>
+      <button id="on-top" class="chip" title="Keep this window above other windows">Pin</button>
+    </header>
+    <main id="grid" class="pad-grid"></main>
+    <section id="editor" class="pad-editor" hidden></section>
+    <footer class="pad-status"><span id="status"></span><span class="spacer"></span><span id="midi-status"></span></footer>
+  </div>
+  <script type="module" src="pad.js"></script>
+</body>
+</html>

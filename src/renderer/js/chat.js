@@ -21,7 +21,7 @@ function slug(v) {
   return (m ? m[1] : s).replace(/^#/, '');
 }
 
-const CHROME_UA = navigator.userAgent.replace(/\s(Electron|stream-buddy|Stream Buddy)\/\S+/gi, '');
+const CHROME_UA = navigator.userAgent.replace(/\s(Electron|stream-buddy|Stream Buddy|cue-stream|Cue Stream)\/\S+/gi, '');
 
 // ---------- Twitch IRC (anonymous, read-only) ----------
 class TwitchIrc {

@@ -1,0 +1,80 @@
+/* Sound pad window. Uses the theme variables from styles.css. */
+#pad-app { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; height: 100vh; }
+.pad-bar { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: var(--deck); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.banks { display: flex; gap: 2px; overflow-x: auto; }
+.bank { min-width: 34px; padding: 3px 10px; border-radius: 6px; border: 1px solid transparent; background: transparent; color: var(--muted); font-weight: 600; position: relative; }
+.bank:hover { color: var(--text); }
+.bank[aria-selected=true] { background: var(--raise); border-color: var(--line); color: var(--text); }
+.bank.live::after { content: ""; position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--go); }
+.bank input { width: 80px; background: var(--ink); border: 1px solid var(--accent); border-radius: 4px; padding: 0 4px; }
+.pad-grid-size select { height: 28px; width: auto; }
+.pad-fade { display: flex; align-items: center; gap: 4px; }
+.pad-fade select { height: 32px; width: auto; }
+.pad-wave { grid-column: 1 / -1; position: relative; height: 70px; border-radius: 6px; background: color-mix(in srgb, var(--ink) 60%, black); border: 1px solid var(--line); overflow: hidden; }
+.pad-wave canvas { width: 100%; height: 100%; display: block; cursor: ew-resize; }
+.pad-wave .wave-msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--faint); }
+.pad-vol { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.pad-vol input { width: 90px; }
+.pad-vol output { width: 52px; text-align: right; font-size: 12px; color: var(--text); font-variant-numeric: tabular-nums; }
+.chip.on { color: var(--accent-strong); border-color: var(--accent); }
+
+.pad-grid { display: grid; gap: 6px; padding: 8px; min-height: 0; background: var(--ink); }
+.pad {
+  position: relative; overflow: hidden; min-width: 0; min-height: 0;
+  border-radius: 9px; border: 1px solid var(--line);
+  background: var(--raise); color: var(--text);
+  display: flex; flex-direction: column; justify-content: space-between; align-items: stretch;
+  padding: 7px 9px; text-align: left; touch-action: none;
+  transition: transform .04s, filter .1s;
+}
+.pad:hover { filter: brightness(1.08); }
+.pad.down { transform: scale(.98); filter: brightness(1.25); }
+.pad.empty { background: transparent; border-style: dashed; color: var(--faint); }
+.pad.empty .p-label { font-weight: 500; }
+.pad.selected { box-shadow: 0 0 0 2px var(--accent-strong); }
+.pad.playing { border-color: var(--go); }
+.pad.broken .p-label { color: color-mix(in srgb, var(--stop) 60%, var(--text)); }
+.pad.drop { box-shadow: 0 0 0 2px var(--accent-strong) inset; }
+.pad .p-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: color-mix(in srgb, var(--go) 28%, transparent); pointer-events: none; }
+.pad.looping .p-fill { width: 100% !important; animation: padpulse 1.4s ease-in-out infinite; }
+@keyframes padpulse { 50% { opacity: .45; } }
+.pad .p-top, .pad .p-bottom { position: relative; display: flex; align-items: center; gap: 5px; min-width: 0; }
+.p-label { font: 600 clamp(12px, 2.1vmin, 22px)/1.15 var(--font-display); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; word-break: break-word; }
+.p-num { font-size: 10px; color: var(--faint); margin-left: auto; flex: none; }
+.p-badge { font-size: 10px; padding: 0 4px; border: 1px solid color-mix(in srgb, var(--text) 25%, transparent); border-radius: 3px; line-height: 14px; flex: none; white-space: nowrap; }
+.p-time { font-size: 11px; font-variant-numeric: tabular-nums; margin-left: auto; color: var(--text); }
+.p-mode { font-size: 10px; color: color-mix(in srgb, var(--text) 70%, transparent); flex: none; }
+.pad.c-red { background: color-mix(in srgb, var(--q-red) 45%, var(--raise)); }
+.pad.c-orange { background: color-mix(in srgb, var(--q-orange) 45%, var(--raise)); }
+.pad.c-yellow { background: color-mix(in srgb, var(--q-yellow) 45%, var(--raise)); }
+.pad.c-green { background: color-mix(in srgb, var(--q-green) 45%, var(--raise)); }
+.pad.c-blue { background: color-mix(in srgb, var(--q-blue) 45%, var(--raise)); }
+.pad.c-purple { background: color-mix(in srgb, var(--q-purple) 45%, var(--raise)); }
+.pad.c-pink { background: color-mix(in srgb, var(--q-pink) 45%, var(--raise)); }
+
+.pad-editor { border-top: 1px solid var(--line); background: var(--deck); padding: 10px 12px; max-height: 46vh; overflow-y: auto; }
+.pad-editor .form { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.pad-editor h3 { margin: 0 0 8px; font: 600 13px/1.3 var(--font-display); display: flex; gap: 8px; align-items: center; }
+.pad-editor h3 .hint { font-weight: 400; }
+.pad-status { display: flex; gap: 12px; align-items: center; height: 22px; padding: 0 10px; font-size: 11px; color: var(--muted); background: var(--deck); border-top: 1px solid var(--line); }
+.pad-status .learning { color: var(--standby); }
+.locked-note { color: var(--standby); }
+
+/* small transport on each pad */
+.pad { container-type: size; }
+.p-tx { position: relative; display: flex; gap: 3px; align-self: flex-start; margin-top: auto; margin-bottom: 3px; opacity: .55; transition: opacity .12s; }
+.pad:hover .p-tx, .pad.playing .p-tx { opacity: 1; }
+.p-tx-btn { width: 22px; height: 18px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--ink) 55%, transparent); color: var(--text); border: 1px solid color-mix(in srgb, var(--text) 14%, transparent); cursor: default; }
+.p-tx-btn svg { width: 10px; height: 10px; fill: currentColor; }
+.p-tx-btn.tx-loop svg { fill: none; width: 12px; height: 12px; }
+.p-tx-btn:hover { background: color-mix(in srgb, var(--ink) 30%, var(--raise)); }
+.p-tx-btn:active { transform: scale(.92); }
+.p-tx-btn.tx-stop:hover { color: #fff; background: var(--stop); border-color: var(--stop); }
+.pad.playing:not(.paused) .tx-play { color: var(--go); border-color: color-mix(in srgb, var(--go) 60%, transparent); }
+.pad.paused .tx-pause { color: var(--pause); border-color: color-mix(in srgb, var(--pause) 60%, transparent); }
+.p-tx-btn.tx-loop.on { color: #fff; background: color-mix(in srgb, var(--accent-strong) 70%, transparent); border-color: var(--accent-strong); }
+.pad.paused { border-color: var(--pause); }
+.pad.paused .p-fill { background: color-mix(in srgb, var(--pause) 30%, transparent); }
+@container (max-height: 70px) { .p-tx { display: none; } }
+@container (max-width: 110px) { .p-tx-btn { width: 18px; } .p-tx { gap: 2px; } }

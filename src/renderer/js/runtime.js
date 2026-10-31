@@ -7,7 +7,10 @@ const IS_MAC = navigator.userAgent.includes('Macintosh');
 
 export const SOURCE_TYPES = {
   screen: { label: 'Screen or window', icon: 'screen', video: true, audio: false },
-  camera: { label: 'Camera', icon: 'camera', video: true, audio: false },
+  camera: { label: 'Camera (webcam, Iriun, NDI, capture card)', icon: 'camera', video: true, audio: false },
+  phone: { label: 'Phone camera (over Wi-Fi)', icon: 'phone', video: true, audio: true },
+  show_video: { label: 'Show video (video and image cues)', icon: 'film', video: true, audio: true },
+  show_audio: { label: 'Show audio (cues, sound pad, playlist)', icon: 'cues', video: false, audio: true },
   audio_in: { label: 'Microphone / audio input', icon: 'mic', video: false, audio: true },
   audio_out: { label: 'Desktop audio', icon: 'desktopAudio', video: false, audio: true },
   image: { label: 'Image', icon: 'image', video: true, audio: false },
@@ -373,6 +376,91 @@ class ChatRuntime extends BaseRuntime {
   destroy() { super.destroy(); if (this.off) this.off(); clearInterval(this.timer); }
 }
 
+// A phone connected over the network (see phones.js). Waits for the phone if it isn't connected yet.
+class PhoneRuntime extends BaseRuntime {
+  async init() {
+    const s = this.src.settings || {};
+    this.el = document.createElement('video');
+    this.el.muted = true; this.el.playsInline = true; this.el.autoplay = true;
+    this.el.onresize = () => { this.nativeW = this.el.videoWidth; this.nativeH = this.el.videoHeight; this.ctx.onChange(); };
+    this.el.onloadedmetadata = this.el.onresize;
+    this.off = this.ctx.phones.onChange(() => this.sync());
+    if (!s.phoneId) { this.status = 'Choose a phone in properties'; return; }
+    this.sync();
+  }
+  sync() {
+    const s = this.src.settings || {};
+    const stream = s.phoneId ? this.ctx.phones.streamFor(s.phoneId) : null;
+    if (stream === this.stream) return;
+    this.stream = stream;
+    if (!stream) {
+      this.ready = false;
+      this.el.srcObject = null;
+      this.ctx.audio.detach(this.src.id);
+      this.hasAudio = false;
+      const name = this.ctx.phones.nameFor(s.phoneId) || s.phoneName || 'the phone';
+      this.status = `Waiting for ${name} — open the camera page on it (Broadcast › Connect a Phone Camera)`;
+      this.ctx.onChange();
+      return;
+    }
+    this.el.srcObject = new MediaStream(stream.getVideoTracks());
+    this.el.play().catch(() => {});
+    const at = stream.getAudioTracks();
+    if (at.length && s.useAudio !== false) {
+      this.hasAudio = true;
+      this.ctx.audio.attach(this.src.id, this.ctx.audio.ctx.createMediaStreamSource(new MediaStream(at)));
+    } else { this.hasAudio = false; this.ctx.audio.detach(this.src.id); }
+    this.ready = true;
+    this.status = '';
+    this.ctx.onChange();
+  }
+  get drawable() { return this.ready && this.nativeW ? this.el : null; }
+  destroy() { super.destroy(); if (this.off) this.off(); if (this.el) this.el.srcObject = null; }
+}
+
+// Video and image cues from the show (show-video.js). Every Show video source shows the same output.
+class ShowVideoRuntime extends BaseRuntime {
+  async init() {
+    const st = this.ctx.show.stage;
+    this.el = st.canvas;
+    const s = this.src.settings || {};
+    const H = this.ctx.canvasSize('horizontal');
+    st.setSize(s.width || H.width, s.height || H.height);
+    st.background = s.background || '';
+    this.nativeW = st.canvas.width; this.nativeH = st.canvas.height;
+    // Its own tap of the stage's sound, so removing this source never cuts another one.
+    this.tap = this.ctx.audio.ctx.createGain();
+    st.out.connect(this.tap);
+    this.hasAudio = true;
+    this.ctx.audio.attach(this.src.id, this.tap);
+    this.ready = true;
+  }
+  get drawable() { this.ctx.show.stage.render(); return this.el; }
+  destroy() { super.destroy(); try { this.ctx.show.stage.out.disconnect(this.tap); } catch (e) { /* gone */ } }
+}
+
+// Everything the show plays (cue audio, sound pad, playlist), as one mixer channel.
+class ShowAudioRuntime extends BaseRuntime {
+  async init() {
+    this.hasAudio = true;
+    this.status = 'Waiting for the show to load…';
+    await this.ctx.show.whenReady();
+    const streams = this.ctx.show.streams();
+    if (!streams) { this.status = 'The show did not load'; return; }
+    const s = this.src.settings || {};
+    const pick = s.bus && s.bus !== 'all' ? [s.bus] : ['cues', 'pad', 'playlist'];
+    const ac = this.ctx.audio.ctx;
+    this.sum = ac.createGain();
+    this.nodes = pick.filter((k) => streams[k]).map((k) => { const n = ac.createMediaStreamSource(streams[k]); n.connect(this.sum); return n; });
+    this.ctx.audio.attach(this.src.id, this.sum);
+    this.ready = true;
+    this.status = '';
+    this.ctx.onChange();
+  }
+  get drawable() { return null; }
+  destroy() { super.destroy(); for (const n of this.nodes || []) { try { n.disconnect(); } catch (e) { /* gone */ } } }
+}
+
 class NullRuntime extends BaseRuntime {
   async init() {
     if (this.src.type === 'unsupported') this.status = `OBS source type “${this.src.obsType || '?'}” isn’t supported`;
@@ -384,6 +472,7 @@ class NullRuntime extends BaseRuntime {
 const CLASSES = {
   screen: ScreenRuntime, camera: CameraRuntime, audio_in: AudioInRuntime, audio_out: AudioOutRuntime,
   image: ImageRuntime, media: MediaRuntime, text: TextRuntime, color: ColorRuntime, browser: BrowserRuntime, chat: ChatRuntime,
+  phone: PhoneRuntime, show_video: ShowVideoRuntime, show_audio: ShowAudioRuntime,
   scene: NullRuntime, unsupported: NullRuntime,
 };
 
