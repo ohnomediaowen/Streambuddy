@@ -12,7 +12,7 @@ them at any stage.
 
 | Need | Library | Why |
 |---|---|---|
-| UI, windows, menus, GPU access | Qt 6.8 LTS (Widgets + QRhi) | One UI toolkit for Windows and macOS; QRhi talks to D3D11/D3D12 and Metal |
+| UI, windows, menus, GPU access | Qt 6.9+ (Widgets + QRhi) | One UI toolkit for Windows and macOS; QRhi talks to D3D11/D3D12 and Metal |
 | Decode, encode, mux, RTMP(S) | FFmpeg 7 (libav*) | The same engine the Electron app drives as a separate process, now linked in |
 | Hardware encoding | FFmpeg: NVENC, Quick Sync, AMF (Windows); VideoToolbox (macOS) | Low CPU use when streaming to several platforms at once |
 | Audio devices | RtAudio (ASIO, WASAPI, CoreAudio) | Multichannel, low latency; Dante Virtual Soundcard shows up as ASIO/CoreAudio |
