@@ -3,8 +3,10 @@ import { allPads, fadeValueDb, SILENCE_DB } from './model.js';
 
 export class PadPlayer {
   // audio: { getDuration(cue), ensureLoaded(cue), play(cue, opts) }; clock: { now() }
-  constructor({ audio, clock, getSoundPad, destination = null }) {
+  // onVideo(event, info): a video pad's clip went on ('start') or off ('stop') the program feed.
+  constructor({ audio, clock, getSoundPad, destination = null, onVideo = null }) {
     this.audio = audio;
+    this.onVideo = onVideo;
     this.clock = clock;
     this.getSoundPad = getSoundPad;
     this.destination = destination;
@@ -70,11 +72,12 @@ export class PadPlayer {
       }, () => { this.pending.delete(pad.id); this.emit(); });
       return;
     }
-    if (pad.group > 0) {
-      for (const v of [...this.voices.values()]) {
-        const other = this.pad(v.padId);
-        if (v.padId !== pad.id && other?.group === pad.group) this.stopVoice(v, other.fadeOut);
-      }
+    const video = !!this.audio.isVideo?.(cue);
+    for (const v of [...this.voices.values()]) {
+      const other = this.pad(v.padId);
+      if (v.padId === pad.id) continue;
+      // Same choke group, or another clip on the program feed: only one picture is live at a time.
+      if ((pad.group > 0 && other?.group === pad.group) || (video && v.video)) this.stopVoice(v, other?.fadeOut);
     }
     const looping = pad.mode === 'loop' || pad.mode === 'hold';
     const start = Math.min(Math.max(0, pad.startTime || 0), dur);
@@ -94,7 +97,8 @@ export class PadPlayer {
       voice.rampVolume(Array.from({ length: steps + 1 }, (_, i) => fadeValueDb(SILENCE_DB, pad.volume, pad.fadeInCurve || 'scurve', i / steps)), fadeIn);
     }
     const id = ++this.seq;
-    this.voices.set(id, { id, padId: pad.id, voice, start: this.clock.now(), duration: looping ? Infinity : segment.length, segLength: segment.length, paused: false });
+    this.voices.set(id, { id, padId: pad.id, voice, video, start: this.clock.now(), duration: looping ? Infinity : segment.length, segLength: segment.length, paused: false });
+    if (video) this.onVideo?.('start', { id, padId: pad.id, el: voice.el, fadeIn });
   }
 
   // ---------- the small transport on each pad: play, pause, stop, loop ----------
@@ -165,8 +169,10 @@ export class PadPlayer {
   }
 
   stopVoice(v, fade) {
-    v.voice.stop(Math.max(0, fade ?? 0.05));
+    const f = Math.max(0, fade ?? 0.05);
+    v.voice.stop(f);
     this.voices.delete(v.id);
+    if (v.video) this.onVideo?.('stop', { id: v.id, padId: v.padId, fade: f });
   }
 
   stopPad(padId, fade = null) {
@@ -196,8 +202,7 @@ export class PadPlayer {
     let changed = false;
     for (const v of [...this.voices.values()]) {
       if (!v.paused && now >= v.start + v.duration) {
-        v.voice.stop(0);
-        this.voices.delete(v.id);
+        this.stopVoice(v, 0);
         changed = true;
       }
     }

@@ -44,6 +44,7 @@
 .p-badge { font-size: 10px; padding: 0 4px; border: 1px solid color-mix(in srgb, var(--text) 25%, transparent); border-radius: 3px; line-height: 14px; flex: none; white-space: nowrap; }
 .p-time { font-size: 11px; font-variant-numeric: tabular-nums; margin-left: auto; color: var(--text); }
 .p-mode { font-size: 10px; color: color-mix(in srgb, var(--text) 70%, transparent); flex: none; }
+.p-mode.p-video { color: var(--accent, #4aa3ff); font-weight: 700; letter-spacing: 0.04em; }
 .pad.c-red { background: color-mix(in srgb, var(--q-red) 45%, var(--raise)); }
 .pad.c-orange { background: color-mix(in srgb, var(--q-orange) 45%, var(--raise)); }
 .pad.c-yellow { background: color-mix(in srgb, var(--q-yellow) 45%, var(--raise)); }

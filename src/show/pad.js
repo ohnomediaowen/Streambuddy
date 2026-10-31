@@ -7,6 +7,11 @@ import { ICON_STOP, ICON_PLAY, ICON_PAUSE } from './icons.js';
 
 const ICON_LOOP = '<svg viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6.2V5a2 2 0 0 1 2-2h5.2"/><path d="M7.8 1.4 9.4 3 7.8 4.6"/><path d="M10 5.8V7a2 2 0 0 1-2 2H2.8"/><path d="M4.2 10.6 2.6 9l1.6-1.6"/></svg>';
 import { midiLabel } from './midi.js';
+
+// Pads hold audio (plays in the background on its own routing) or video clips (take the
+// studio's program feed while they play; their sound uses the pad's routing too).
+const isClip = (p) => ['audio', 'video'].includes(cueTypeForFile(p));
+const isVideoPad = (pad) => !!pad?.file && cueTypeForFile(pad.file) === 'video';
 import { renderFxEditor } from './fx-ui.js';
 import { WaveView, formatWaveTime } from './waveform.js';
 
@@ -161,6 +166,7 @@ function renderGrid() {
     if (pad.midi) bottom.append(el('span', 'p-badge', midiLabel(pad.midi)));
     if (pad.file && pad.mode !== 'oneshot') bottom.append(el('span', 'p-mode', MODE_TEXT[pad.mode]));
     if (pad.group > 0) bottom.append(el('span', 'p-mode', `G${pad.group}`));
+    if (isVideoPad(pad)) { t.classList.add('video'); bottom.append(el('span', 'p-mode p-video', 'VIDEO')); }
     const time = el('span', 'p-time');
     bottom.append(time);
     t.append(fill, top);
@@ -186,7 +192,7 @@ function renderGrid() {
       t.append(tx);
     }
     t.append(bottom);
-    t.title = P.errors[pad.id] || (pad.file ? `${padName(pad)}\n${pad.file}` : 'Empty pad. Drop an audio file here or right-click to set it up.');
+    t.title = P.errors[pad.id] || (pad.file ? `${padName(pad)}${isVideoPad(pad) ? ' (video: goes to the program feed)' : ''}\n${pad.file}` : 'Empty pad. Drop an audio or video file here or right-click to set it up.');
     tiles.set(pad.id, { t, fill, time, pad, index: i });
     wireTile(t, pad);
     grid.append(t);
@@ -233,7 +239,7 @@ function wireTile(t, pad) {
     P.selected = pad.id;
     render();
   });
-  // Drag a pad onto another (Edit mode) to swap them; drop audio files to assign.
+  // Drag a pad onto another (Edit mode) to swap them; drop audio or video files to assign.
   t.draggable = P.edit && !P.locked;
   t.addEventListener('dragstart', (e) => { dragFrom = pad.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/x-cueline-pad', pad.id); });
   t.addEventListener('dragover', (e) => {
@@ -248,7 +254,7 @@ function wireTile(t, pad) {
     e.stopPropagation();
     t.classList.remove('drop');
     if (P.locked) return;
-    const files = [...e.dataTransfer.files].map((f) => bridge.pathForFile(f)).filter((p) => cueTypeForFile(p) === 'audio');
+    const files = [...e.dataTransfer.files].map((f) => bridge.pathForFile(f)).filter((p) => isClip(p));
     if (files.length) { assignFiles(pad.id, files); return; }
     if (dragFrom && dragFrom !== pad.id) send({ type: 'swap', a: dragFrom, b: pad.id });
     dragFrom = null;
@@ -291,7 +297,7 @@ function renderEditor() {
   padWave = null;
   box.replaceChildren();
   if (box.hidden) return;
-  if (!pad) { box.append(el('div', 'hint', 'Click a pad to edit it. Drop audio files on pads to fill them.')); return; }
+  if (!pad) { box.append(el('div', 'hint', 'Click a pad to edit it. Drop audio or video files on pads to fill them.')); return; }
   const h3 = el('h3', null, `Pad ${bank().name}${tiles.get(pad.id) ? tiles.get(pad.id).index + 1 : ''}`);
   box.append(h3);
   const form = el('div', 'form');
@@ -309,7 +315,7 @@ function renderEditor() {
   fp.title = P.errors[pad.id] || pad.file;
   const choose = el('button', 'btn', pad.file ? 'Replace…' : 'Choose…');
   choose.addEventListener('click', async () => {
-    const [p] = await bridge.openMediaDialog({ multiple: false, kind: 'audio' });
+    const [p] = await bridge.openMediaDialog({ multiple: false, kind: 'clip' });
     if (p) send({ type: 'assign', assignments: [{ padId: pad.id, path: p }] });
   });
   fileRow.append(fp, choose);

@@ -49,6 +49,7 @@ class App {
     this.runtimes = new RuntimeManager(ctx);
     this.compositor = new Compositor({
       getCollection: () => this.collection, getSettings: () => this.settings, runtimes: this.runtimes, markDirty: () => this.markDirty(),
+      getTakes: () => this.showHost.programTakes(),
     });
     this.captures = {};
     this.editors = {};

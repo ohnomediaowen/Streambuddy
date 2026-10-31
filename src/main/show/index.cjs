@@ -720,6 +720,7 @@ ipcMain.handle('dialog:open-media', async (e, { multiple = true, kind = 'all' } 
     audio: [{ name: 'Audio', extensions: AUDIO_EXTS }],
     video: [{ name: 'Video', extensions: VIDEO_EXTS }],
     image: [{ name: 'Images', extensions: IMAGE_EXTS }],
+    clip: [{ name: 'Audio and video', extensions: [...AUDIO_EXTS, ...VIDEO_EXTS] }, { name: 'Audio', extensions: AUDIO_EXTS }, { name: 'Video', extensions: VIDEO_EXTS }],
     all: [
       { name: 'Audio, video and images', extensions: [...AUDIO_EXTS, ...VIDEO_EXTS, ...IMAGE_EXTS] },
       { name: 'Audio', extensions: AUDIO_EXTS },
@@ -728,7 +729,7 @@ ipcMain.handle('dialog:open-media', async (e, { multiple = true, kind = 'all' } 
     ],
   };
   const r = await dialog.showOpenDialog(winFrom(e), {
-    title: kind === 'all' ? 'Import Media' : `Choose ${kind[0].toUpperCase()}${kind.slice(1)}`,
+    title: kind === 'all' ? 'Import Media' : kind === 'clip' ? 'Choose Audio or Video' : `Choose ${kind[0].toUpperCase()}${kind.slice(1)}`,
     properties: multiple ? ['openFile', 'multiSelections'] : ['openFile'],
     filters: [...(groups[kind] || groups.all), { name: 'All Files', extensions: ['*'] }],
   });

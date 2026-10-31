@@ -19,7 +19,9 @@ const isMac = process.platform === 'darwin';
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'sb', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
-  { scheme: 'media', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+  // corsEnabled: belt and braces for anything that loads media:// with crossOrigin='anonymous'. The
+  // show's streamed audio and video pads use sb://media (see corsMediaUrl in src/show/video.js).
+  { scheme: 'media', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
 ]);
 
 // Cues must be able to start sound without a click first, and keep exact timing in the background.
@@ -71,6 +73,7 @@ const MIME = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp',
   '.svg': 'image/svg+xml', '.tga': 'image/x-tga', '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm',
   '.mkv': 'video/x-matroska', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.flac': 'audio/flac', '.aac': 'audio/aac', '.m4a': 'audio/mp4',
+  '.wave': 'audio/wav', '.oga': 'audio/ogg', '.opus': 'audio/ogg', '.ogv': 'video/ogg',
 };
 
 // Serve a file with HTTP Range support (needed for video seeking/looping).
