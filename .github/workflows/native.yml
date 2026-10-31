@@ -42,19 +42,35 @@ jobs:
       - name: Configure
         run: cmake -S native -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
       - name: Build
-        run: cmake --build build --config Release --parallel
+        shell: bash
+        run: |
+          set -o pipefail
+          cmake --build build --config Release --parallel 2>&1 | tee build.log
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Package
         shell: bash
         run: |
-          cmake --install build --config Release --prefix "$PWD/dist/Cue Stream"
+          set -o pipefail
+          cmake --install build --config Release --prefix "$PWD/dist/Cue Stream" 2>&1 | tee package.log
           cd dist
           if [ "$RUNNER_OS" = "Windows" ]; then
             7z a -tzip ../cue-stream-native-windows.zip "Cue Stream"
           else
             ditto -c -k --keepParent "Cue Stream/Cue Stream.app" ../cue-stream-native-mac.zip
           fi
+      - name: Report errors
+        if: failure()
+        shell: bash
+        run: |
+          # Surface the first compiler/packaging errors as annotations (readable from the API).
+          for f in build.log package.log; do
+            [ -f "$f" ] || continue
+            grep -E "error|Error|ERROR|undefined|fatal" "$f" | grep -v "Werror" | head -25 | while IFS= read -r line; do
+              echo "::error title=$f::${line:0:900}"
+            done
+            tail -5 "$f" | while IFS= read -r line; do echo "::warning title=$f tail::${line:0:900}"; done
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: cue-stream-native-${{ matrix.name }}
