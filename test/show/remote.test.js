@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import dgram from 'node:dgram';
 const require = createRequire(import.meta.url);
 const { createRemote, commandFromPath, oscMessages } = require('../../src/main/show/remote.cjs');
@@ -40,7 +41,7 @@ test('OSC messages and bundles decode', () => {
 test('server: page, PIN, commands, scope, state stream and OSC', async () => {
   const got = [];
   const win = { isDestroyed: () => false, webContents: { send: (ch, a) => { if (ch === 'remote:action') got.push(a); } } };
-  const r = createRemote({ rendererDir: new URL('../../src/show/', import.meta.url).pathname, getWindow: () => win });
+  const r = createRemote({ rendererDir: fileURLToPath(new URL('../../src/show/', import.meta.url)), getWindow: () => win });
   r.configure({ enabled: true, port: 53980, osc: true, oscPort: 53981, pin: '4321', scope: 'both' });
   await new Promise((res) => setTimeout(res, 200));
   const base = 'http://127.0.0.1:53980';

@@ -443,3 +443,4 @@ body.tab-show .show-bar { display: none; }
 .phones .dot, .phone-pick .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #4b566a; }
 .phones .dot.on, .phone-pick .dot.on { background: var(--ok); }
 .phones .dot.idle, .phone-pick .dot.idle { background: var(--rec); }
+@media (max-width: 1250px) { .show-bar .sb-pad, .show-bar .sb-pl, #btnImport { display: none; } .show-bar .sb-next { max-width: 200px; } }

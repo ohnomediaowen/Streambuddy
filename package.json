@@ -13,8 +13,8 @@
   },
   "scripts": {
     "start": "electron .",
-    "test": "node test/obsImport.test.js && node test/tlsTunnel.test.js && node test/pipeline.test.js && node test/phones.test.js && node --test test/show/",
-    "test:unit": "node test/obsImport.test.js && node test/tlsTunnel.test.js && node test/phones.test.js && node --test test/show/",
+    "test": "node test/obsImport.test.js && node test/tlsTunnel.test.js && node test/pipeline.test.js && node test/phones.test.js && node --test \"test/show/*.test.js\"",
+    "test:unit": "node test/obsImport.test.js && node test/tlsTunnel.test.js && node test/phones.test.js && node --test \"test/show/*.test.js\"",
     "test:import": "node test/obsImport.test.js",
     "test:ui": "node test/cue-stream-harness.js",
     "dist": "electron-builder --publish never",
