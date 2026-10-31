@@ -55,6 +55,7 @@ jobs:
           cmake --install build --config Release --prefix "$PWD/dist/Cue Stream" 2>&1 | tee package.log
           cd dist
           if [ "$RUNNER_OS" = "Windows" ]; then
+            mv "Cue Stream/bin" "Cue Stream-bin" && rm -rf "Cue Stream" && mv "Cue Stream-bin" "Cue Stream"
             7z a -tzip ../cue-stream-native-windows.zip "Cue Stream"
           else
             ditto -c -k --keepParent "Cue Stream/Cue Stream.app" ../cue-stream-native-mac.zip
@@ -66,7 +67,7 @@ jobs:
           # Surface the first compiler/packaging errors as annotations (readable from the API).
           for f in build.log package.log; do
             [ -f "$f" ] || continue
-            grep -E "error|Error|ERROR|undefined|fatal" "$f" | grep -v "Werror" | head -25 | while IFS= read -r line; do
+            grep -B2 -A4 -E "error|Error|ERROR|ndefined|fatal|ld: " "$f" | grep -v "Werror" | head -40 | while IFS= read -r line; do
               echo "::error title=$f::${line:0:900}"
             done
             tail -5 "$f" | while IFS= read -r line; do echo "::warning title=$f tail::${line:0:900}"; done

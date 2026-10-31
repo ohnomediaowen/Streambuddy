@@ -17,6 +17,8 @@ set_target_properties(CueStream PROPERTIES
   MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
 )
 
-install(TARGETS CueStream BUNDLE DESTINATION . RUNTIME DESTINATION .)
+# Windows: the app and its Qt DLLs go in bin/ (where Qt's deploy step puts them); macOS: the .app bundle.
+include(GNUInstallDirs)
+install(TARGETS CueStream BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 qt_generate_deploy_app_script(TARGET CueStream OUTPUT_SCRIPT deploy_script NO_UNSUPPORTED_PLATFORM_ERROR)
 install(SCRIPT ${deploy_script})
