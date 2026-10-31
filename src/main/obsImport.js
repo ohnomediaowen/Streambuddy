@@ -1,6 +1,6 @@
 'use strict';
 // Import OBS Studio scene collections (the JSON files in
-// obs-studio/basic/scenes/) into a Stream Buddy collection.
+// obs-studio/basic/scenes/) into a Cue Stream scene collection.
 
 const fs = require('fs');
 const os = require('os');
@@ -106,7 +106,7 @@ function convertSource(src, warnings) {
   } else {
     out.type = 'unsupported';
     out.settings = {};
-    warnings.push(`"${out.name}" uses an OBS source type Stream Buddy doesn't support yet (${id}); it was imported as a placeholder.`);
+    warnings.push(`"${out.name}" uses an OBS source type Cue Stream doesn't support yet (${id}); it was imported as a placeholder.`);
   }
   return out;
 }
@@ -119,7 +119,7 @@ function naturalSize(src, H) {
   return null;
 }
 
-// Convert one OBS scene item's transform to a Stream Buddy box in its parent space.
+// Convert one OBS scene item's transform to a Cue Stream box in its parent space.
 function convertTransform(item, nat) {
   const pos = item.pos || { x: 0, y: 0 };
   const scale = item.scale || { x: 1, y: 1 };

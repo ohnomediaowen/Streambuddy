@@ -2,9 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' sb:; script-src 'self' sb:; style-src 'self' sb: 'unsafe-inline'; img-src 'self' sb: data: blob:; media-src 'self' sb: blob: mediastream: https: http:; connect-src 'self' sb: wss://irc-ws.chat.twitch.tv; frame-src https:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' sb:; script-src 'self' sb:; style-src 'self' sb: 'unsafe-inline'; img-src 'self' sb: media: data: blob:; media-src 'self' sb: media: blob: mediastream: https: http:; connect-src 'self' sb: media: wss://irc-ws.chat.twitch.tv; frame-src 'self' https:">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Stream Buddy</title>
+  <title>Cue Stream</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -14,10 +14,23 @@
         <rect x="1" y="4" width="17" height="11" rx="2" class="bm-h"/>
         <rect x="20" y="1" width="7" height="18" rx="2" class="bm-v"/>
       </svg>
-      <span class="brand-name">Stream Buddy</span>
+      <span class="brand-name">Cue Stream</span>
+    </div>
+    <nav class="view-tabs" role="tablist" aria-label="View">
+      <button class="view-tab" role="tab" data-tab="studio" aria-selected="true" title="Scenes, sources and streaming (Ctrl/⌘+Alt+1)">Studio</button>
+      <button class="view-tab" role="tab" data-tab="show" aria-selected="false" title="Cue list, sound pad and playlists (Ctrl/⌘+Alt+2)">Show</button>
+    </nav>
+    <div id="showBar" class="show-bar" aria-label="Show">
+      <button class="sb-go" title="GO: run the next cue (Space)">GO</button>
+      <button class="sb-next" title="Open the Show tab"></button>
+      <div class="sb-running" aria-live="polite"></div>
+      <button class="sb-stop btn btn-ghost btn-small" title="Stop all cues">Stop all</button>
+      <button class="sb-pad btn btn-ghost btn-small" title="Sound pad (Ctrl/⌘+B)">Pad</button>
+      <button class="sb-pl btn btn-ghost btn-small" title="Playlist (Ctrl/⌘+J)">Playlist</button>
     </div>
     <span id="collectionName" class="collection-name"></span>
     <span class="spacer"></span>
+    <button id="btnPhones" class="btn btn-ghost" title="Connect phones as cameras">Phones</button>
     <button id="btnImport" class="btn btn-ghost">Import from OBS</button>
     <button id="btnChat" class="btn btn-ghost" aria-pressed="true">Chat</button>
     <button id="btnSettings" class="btn btn-ghost">Settings</button>
@@ -87,6 +100,8 @@
       </div>
     </div>
   </section>
+
+  <section id="showView" class="show-view" aria-label="Show"></section>
 
   <footer class="statusbar"><span id="statusText"></span></footer>
   <div id="modalRoot"></div>

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0e1016">
+  <link rel="apple-touch-icon" href="/icon.png">
+  <title>Cue Stream camera</title>
+  <link rel="stylesheet" href="/phone.css">
+</head>
+<body>
+  <div id="stage">
+    <video id="preview" playsinline muted autoplay></video>
+    <div id="tally" aria-hidden="true"></div>
+    <div id="badge" class="badge" aria-live="polite">Not connected</div>
+  </div>
+
+  <form id="panel" autocomplete="off">
+    <div class="brand"><img src="/icon.png" alt="" width="22" height="22"><b>Cue Stream camera</b></div>
+    <label>Camera name
+      <input id="name" maxlength="40" placeholder="Phone camera">
+    </label>
+    <label>Camera
+      <select id="camera"></select>
+    </label>
+    <div class="two">
+      <label>Quality
+        <select id="quality">
+          <option value="720">720p</option>
+          <option value="1080" selected>1080p</option>
+          <option value="2160">4K</option>
+        </select>
+      </label>
+      <label>Frame rate
+        <select id="fps">
+          <option value="30" selected>30 fps</option>
+          <option value="60">60 fps</option>
+        </select>
+      </label>
+    </div>
+    <label class="check"><input type="checkbox" id="mic"> Send the phone's microphone too</label>
+    <label class="check"><input type="checkbox" id="mirror"> Mirror my preview</label>
+    <button type="submit" id="go" class="primary">Start camera</button>
+    <p id="msg" class="msg" role="status"></p>
+    <p class="hint">Keep this page open and the phone unlocked. Plug the phone in for long shows.</p>
+  </form>
+  <button id="toggle" class="toggle" type="button" aria-label="Show settings">⚙︎</button>
+
+  <script src="/phone.js"></script>
+</body>
+</html>

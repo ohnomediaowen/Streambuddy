@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Cue Stream">
+  <meta name="theme-color" content="#0f1115">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon.png">
+  <title>Cue Stream Remote</title>
+  <link rel="stylesheet" href="/remote.css">
+</head>
+<body>
+  <div id="app" class="view-list">
+    <header class="top">
+      <div class="brand"><span class="dot" id="conn" title="Connection"></span><b>Cue Stream</b><span id="show-name" class="show"></span></div>
+      <nav class="tabs" id="tabs" role="tablist">
+        <button data-view="list" role="tab">Cue list</button>
+        <button data-view="pads" role="tab">Sound pad</button>
+        <button data-view="playlist" role="tab">Playlist</button>
+      </nav>
+    </header>
+
+    <section id="list-view" class="list-view">
+      <div class="deck">
+        <div class="next" id="next">
+          <div class="next-state" id="next-state">—</div>
+          <div class="next-cue"><span class="next-num" id="next-num"></span><span class="next-name" id="next-name">Connecting…</span></div>
+          <div class="next-notes" id="next-notes"></div>
+        </div>
+        <div class="go-row">
+          <button class="stop" id="btn-stop" aria-label="Stop all"><span>STOP</span><small>tap twice: instant</small></button>
+          <button class="go" id="btn-go" aria-label="GO"><span id="go-word">GO</span></button>
+        </div>
+        <div class="small-row">
+          <button class="sm" id="btn-prev" aria-label="Previous cue">▲ Prev</button>
+          <button class="sm" id="btn-next" aria-label="Next cue">▼ Next</button>
+          <button class="sm" id="btn-pause" aria-label="Pause all">Pause all</button>
+        </div>
+        <div class="active" id="active"></div>
+      </div>
+      <div class="cues" id="cues" role="list"></div>
+    </section>
+
+    <section id="pads-view" class="pads-view">
+      <div class="pads-bar">
+        <div class="banks" id="banks"></div>
+        <span class="grow"></span>
+        <button class="sm" id="pads-fade">Fade pads</button>
+        <button class="sm danger" id="pads-stop">Stop pads</button>
+      </div>
+      <div class="pad-grid" id="pad-grid"></div>
+    </section>
+
+    <section id="pl-view" class="pl-view">
+      <div class="pl-now">
+        <div class="pl-lists" id="pl-lists"></div>
+        <div class="pl-state" id="pl-state">Stopped</div>
+        <div class="pl-title" id="pl-title">—</div>
+        <div class="pl-next" id="pl-next"></div>
+        <div class="pl-scrub"><span id="pl-el">0:00</span><div class="pl-bar"><i id="pl-fill"></i></div><span id="pl-rem">--:--</span></div>
+        <div class="pl-transport">
+          <button class="pl-btn" id="pl-prev" aria-label="Previous">⏮</button>
+          <button class="pl-btn big" id="pl-play" aria-label="Play">▶</button>
+          <button class="pl-btn" id="pl-stop" aria-label="Stop">■</button>
+          <button class="pl-btn" id="pl-nextb" aria-label="Next">⏭</button>
+        </div>
+        <label class="pl-master"><span>Master</span><input id="pl-vol" type="range" min="-60" max="12" step="0.5" value="0"><output id="pl-vol-val">0.0 dB</output></label>
+      </div>
+      <div class="pl-tracks" id="pl-tracks"></div>
+    </section>
+
+    <div class="overlay" id="overlay" hidden>
+      <div class="card">
+        <h2 id="ov-title">Connecting…</h2>
+        <p id="ov-text"></p>
+        <form id="pin-form" hidden>
+          <input id="pin" inputmode="numeric" autocomplete="off" placeholder="PIN" maxlength="12">
+          <button class="sm" type="submit">Connect</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="/remote.js"></script>
+</body>
+</html>

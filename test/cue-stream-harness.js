@@ -1,0 +1,369 @@
+'use strict';
+// End-to-end check of the Cue Stream integration in Chromium (via Playwright), with the
+// preload APIs mocked and the real phone server, output pipeline and ffmpeg behind them.
+//
+// Verifies: the show loads in the Show tab, a broadcast cue switches scenes, cue audio reaches
+// the stream (measured in the encoded output), video cues draw into the Show video source, a
+// phone (a second browser page with a fake camera) connects over HTTPS + WebRTC and becomes a
+// source with a tally light, and program outputs open. Saves screenshots.
+//
+//   node test/cue-stream-harness.js [outDir]
+const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const { OutputManager, joinStreamUrl } = require('../src/main/outputs');
+const { importObsCollection } = require('../src/main/obsImport');
+const { PLATFORM_PRESETS, defaultSettings } = require('../src/main/store');
+const { PhoneCams } = require('../src/main/phones');
+
+const SRC = path.join(__dirname, '..', 'src');
+const FIX = path.join(__dirname, 'show', 'fixtures');
+const outDir = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'cs-ui-'));
+fs.mkdirSync(outDir, { recursive: true });
+
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.wav': 'audio/wav', '.webm': 'video/webm', '.json': 'application/json' };
+const server = http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://x');
+  if (u.pathname === '/media') {
+    const f = u.searchParams.get('p');
+    if (!f || !fs.existsSync(f)) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream', 'Access-Control-Allow-Origin': '*' });
+    fs.createReadStream(f).pipe(res);
+    return;
+  }
+  const p = path.normalize(path.join(SRC, decodeURIComponent(u.pathname)));
+  if (!p.startsWith(SRC) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(p)] || 'application/octet-stream' });
+  fs.createReadStream(p).pipe(res);
+});
+
+const results = [];
+let ok = true;
+function check(name, cond, detail = '') {
+  results.push(`${cond ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
+  console.log(results[results.length - 1]);
+  if (!cond) ok = false;
+}
+
+(async () => {
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const port = server.address().port;
+  const base = `http://127.0.0.1:${port}`;
+
+  const imported = importObsCollection(fs.readFileSync(path.join(__dirname, 'fixtures', 'obs-sample.json'), 'utf8'), { baseWidth: 1920, baseHeight: 1080 });
+  const settings = defaultSettings(outDir);
+  settings.canvases.horizontal = { width: 1280, height: 720, outWidth: 1280, outHeight: 720, fps: 30, videoBitrate: 2500 };
+  settings.canvases.vertical = { width: 720, height: 1280, outWidth: 720, outHeight: 1280, fps: 30, videoBitrate: 2500 };
+  settings.recording.dir = outDir;
+  settings.destinations = [
+    { id: 'd1', name: 'YouTube', platform: 'youtube', server: outDir, canvas: 'horizontal', enabled: true, hasKey: true },
+    { id: 'd2', name: 'Facebook', platform: 'facebook', server: outDir, canvas: 'horizontal', enabled: true, hasKey: true },
+    { id: 'd3', name: 'TikTok', platform: 'tiktok', server: outDir, canvas: 'vertical', enabled: true, hasKey: true },
+    { id: 'd4', name: 'Instagram', platform: 'instagram', server: outDir, canvas: 'vertical', enabled: true, hasKey: true },
+  ];
+  const keys = { d1: 'youtube.flv', d2: 'facebook.flv', d3: 'tiktok.flv', d4: 'instagram.flv' };
+  const om = new OutputManager({ ffmpegPath: 'ffmpeg', log: (l) => { if (/error/i.test(l)) console.log('  [om]', l); } });
+
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH || undefined,
+    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'],
+  });
+  const ctx = await browser.newContext({ viewport: { width: 1480, height: 940 } });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|WebSocket connection|twitch/.test(m.text())) errors.push(m.text()); });
+
+  // ---- phone server (real) ----
+  const phoneDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cs-phones-'));
+  const phones = new PhoneCams({
+    dir: phoneDir,
+    log: () => {},
+    send: (ch, payload) => { page.evaluate(([c, p]) => window.__push && window.__push(c, p), [ch, payload]).catch(() => {}); },
+  });
+
+  await page.exposeFunction('__node', async (cmd, ...args) => {
+    switch (cmd) {
+      case 'open': {
+        const c = settings.canvases[args[0]];
+        return { sessionId: om.openEncoder(args[0], { ...c, audioBitrate: 128, encoder: 'libx264', preset: 'veryfast' }), cfg: c };
+      }
+      case 'chunk': om.pushChunk(args[0], args[1], Buffer.from(args[2], 'base64')); return null;
+      case 'close': await om.closeEncoder(args[0]); return null;
+      case 'streamStart': {
+        const dests = settings.destinations.filter((d) => d.canvas === args[0] && d.enabled).map((d) => ({ id: d.id, name: d.name, url: joinStreamUrl(d.server, keys[d.id]) }));
+        om.startStreaming(args[0], dests); return dests.length;
+      }
+      case 'streamStop': om.stopStreaming(args[0], args[1]); return null;
+      case 'recordStart': om.startRecording(args[0], { dir: outDir, format: 'mkv' }); return null;
+      case 'recordStop': return om.stopRecording(args[0]);
+      case 'phones:start': return phones.start({ port: 0, ...(args[0] || {}), port: 0 });
+      case 'phones:stop': return phones.stop();
+      case 'phones:info': return phones.info();
+      case 'phones:answer': return phones.answer(args[0], args[1]);
+      case 'phones:command': return phones.command(args[0], args[1]);
+      case 'fileSize': try { return fs.statSync(args[0]).size; } catch (e) { return -1; }
+      default: return null;
+    }
+  });
+  om.on('status', (s) => { page.evaluate((st) => window.__pushStatus && window.__pushStatus(st), s).catch(() => {}); });
+
+  await page.addInitScript(({ state, base }) => {
+    // Show media in a plain browser: media://local/<path> becomes the harness's /media URL.
+    globalThis.__cuelineMediaUrl = (p) => `${base}/media?p=${encodeURIComponent(p)}`;
+    if (window.parent !== window) return; // the show frame uses the parent's bridge
+    const n = (...a) => window.__node(...a);
+    const noop = () => () => {};
+    const listeners = {};
+    window.__push = (ch, p) => { for (const fn of listeners[ch] || []) fn(p); };
+    const on = (ch) => (fn) => { (listeners[ch] = listeners[ch] || []).push(fn); return () => {}; };
+    const b64 = (buf) => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+    window.api = {
+      loadState: async () => state,
+      saveSettings: async (s) => { Object.assign(state.settings, s); return state.settings; },
+      saveCollection: async () => true, replaceCollection: async () => ({}), newCollection: async () => state.collection,
+      exportCollection: async () => null, importNativeCollection: async () => null,
+      upsertDestination: async () => state.settings, deleteDestination: async () => state.settings, revealKey: async () => '',
+      captureSources: async () => [], askMedia: async () => true, openScreenSettings: async () => {},
+      openFile: async () => null, chooseDir: async () => null, showItem: async () => {}, openExternal: async () => {},
+      findObs: async () => ({ collections: [] }), importObs: async () => null,
+      out: {
+        open: (c) => n('open', c), chunk: (c, sid, buf) => { n('chunk', c, sid, b64(buf)); }, close: (c) => n('close', c),
+        streamStart: (c, ids) => n('streamStart', c, ids), streamStop: (c, ids) => n('streamStop', c, ids),
+        recordStart: (c) => n('recordStart', c), recordStop: (c) => n('recordStop', c), status: async () => ({}),
+      },
+      chatResolveYouTube: async () => ({}), chatAnnounce: async () => true,
+      metrics: async () => ({ cpu: 9, memMB: 380 }), log: async () => {},
+      showReady: () => { window.__showReadyCalled = true; },
+      phones: {
+        start: (cfg) => n('phones:start', cfg), stop: () => n('phones:stop'), info: () => n('phones:info'),
+        answer: (id, sdp) => n('phones:answer', id, sdp), command: (id, cmd) => { n('phones:command', id, cmd); },
+      },
+      browser: { create: async () => true, refresh: async () => {}, audio: async () => {}, destroy: async () => {} },
+      on: {
+        status: (fn) => { window.__pushStatus = fn; return () => {}; },
+        encoderExit: noop, recordingSaved: noop, browserFrame: noop, browserError: noop, menu: on('menu'),
+        phoneOffer: on('phones:offer'), phoneState: on('phones:state'), phoneGone: on('phones:gone'),
+      },
+    };
+    // The show's bridge (window.cueline in the real app).
+    const stub = {
+      info: async () => ({ version: '2.0.0', platform: 'win32' }),
+      exists: async (ps) => ps.map(() => false), initialFile: async () => null,
+      videoState: async () => ({ open: false }), padState: async () => ({ open: false }), playlistState: async () => ({ open: false }),
+      netConfigure: async () => ({ enabled: false, peers: [], addresses: [] }), netState: async () => ({ enabled: false, peers: [], addresses: [] }),
+      remoteConfigure: async () => ({}), remoteInfo: async () => ({}),
+      videoDisplays: async () => [], videoOpen: async () => ({ open: false }), videoClose: async () => ({ open: false }),
+      readBinary: async (p) => new Uint8Array(await (await fetch(`${base}/media?p=${encodeURIComponent(p)}`)).arrayBuffer()),
+      fileSize: (p) => n('fileSize', p), message: async () => 0, setTitle: async () => {},
+      videoCmd: () => {}, padSend: () => {}, playlistSend: () => {}, netSend: () => {}, netStatus: () => {}, remoteState: () => {},
+      pathForFile: () => '', closeNow: async () => {}, closeCancelled: async () => {}, nativeEdit: async () => {},
+    };
+    window.cueline = new Proxy(stub, {
+      get: (t, k) => (k in t ? t[k] : (/^on[A-Z]/.test(String(k)) ? () => {} : async () => null)),
+      ownKeys: (t) => Reflect.ownKeys(t), getOwnPropertyDescriptor: (t, k) => Reflect.getOwnPropertyDescriptor(t, k),
+    });
+  }, { state: { settings, collection: imported.collection, presets: PLATFORM_PRESETS, platform: 'win32', version: '2.0.0', encoders: [{ id: 'libx264', label: 'Software (x264)' }], ffmpegOk: true, screenAccess: 'granted' }, base });
+
+  await page.goto(`${base}/renderer/index.html`);
+  await page.waitForFunction(() => window.__app && window.__app.showHost && window.__app.showHost.ready, null, { timeout: 20000 });
+  check('show loads inside the studio', true);
+  check('studio told main the show is ready', await page.evaluate(() => !!window.__showReadyCalled));
+
+  const showAudio = await page.evaluate(() => {
+    const s = Object.values(window.__app.collection.sources).find((x) => x.type === 'show_audio');
+    const r = s && window.__app.runtimes.get(s.id);
+    return s && { id: s.id, global: s.global, ready: !!(r && r.ready), inMixer: !!document.querySelector(`canvas.meter[data-id="${s.id}"]`) };
+  });
+  check('Show audio source is added to the mixer automatically', !!(showAudio && showAudio.global && showAudio.ready && showAudio.inMixer), JSON.stringify(showAudio));
+
+  // Build a show: broadcast (scene), audio, video, broadcast (hide), all in the show's own model.
+  const frame = page.frame({ url: /show\/index\.html/ });
+  await frame.evaluate(({ tone, clip }) => {
+    const { S, engine } = window.__cueline;
+    const list = S.show.cueLists[0];
+    const mk = (type, extra) => ({ id: Math.random().toString(36).slice(2), type, number: '', name: '', notes: '', color: 'none', preWait: 0, postWait: 0, continueMode: 'none', armed: true, hotkey: '', ...extra });
+    list.cues.push(
+      mk('broadcast', { number: '1', action: 'scene', scene: 'Just Chatting', sceneId: '', canvas: 'both', source: '' }),
+      mk('audio', { number: '2', file: tone, fileRelative: '', startTime: 0, endTime: 0, loops: 0, volume: 0, pan: 0, output: '', fadeIn: 0, fadeInCurve: 'scurve', fadeOut: 0, fadeOutCurve: 'scurve', fx: { enabled: false } }),
+      mk('video', { number: '3', file: clip, fileRelative: '', startTime: 0, endTime: 0, loops: 0, volume: 0, mute: true, fit: 'contain', opacity: 1, fadeIn: 0, fadeOut: 0, layer: 1 }),
+      mk('broadcast', { number: '4', action: 'golive', canvas: 'both', scene: '', sceneId: '', source: '' }),
+    );
+    window.__cueline.S.listId = list.id;
+    engine.setPlayhead(list.id, list.cues[0].id);
+  }, { tone: path.join(FIX, 'tone.wav'), clip: path.join(FIX, 'clip.webm') });
+  await frame.evaluate(() => { const ev = new Event('resize'); window.dispatchEvent(ev); });
+
+  // A Show video source in the "Just Chatting" scene, full frame.
+  await page.evaluate(() => {
+    const app = window.__app;
+    const sc = app.collection.scenes.find((s) => s.name === 'Just Chatting');
+    const src = { id: 'showvid', name: 'Show video', type: 'show_video', settings: {}, volume: 1, muted: false };
+    app.collection.sources[src.id] = src;
+    app.runtimes.ensure(src);
+    app.switchScene(sc.id);
+    app.placeItem(src);
+    const it = sc.items.find((i) => i.sourceId === src.id);
+    Object.assign(it.h, { x: 0, y: 0, w: 1280, h: 720, fit: 'contain' });
+    Object.assign(it.v, { x: 0, y: 0, w: 720, h: 1280, fit: 'contain' });
+    app.switchScene(app.collection.scenes[0].id);
+    app.commit();
+  });
+  await page.waitForTimeout(800);
+  const startScene = await page.evaluate(() => window.__app.currentScene().name);
+  await page.waitForFunction(() => document.querySelector('#showBar .sb-name') && /Just Chatting/.test(document.querySelector('#showBar .sb-name').textContent), null, { timeout: 5000 }).catch(() => {});
+  const barText = await page.textContent('#showBar .sb-next');
+  check('studio cue bar shows the next cue', /Q1/.test(barText) && /Scene: Just Chatting/.test(barText), barText.trim());
+  await page.screenshot({ path: path.join(outDir, '1-studio-with-cue-bar.png') });
+
+  // The show's default is standby-then-GO: the first press arms Q1, the second runs it.
+  await page.click('#showBar .sb-go');
+  await page.waitForTimeout(400);
+  const armed = await page.textContent('#showBar .sb-next');
+  check('first GO puts the cue on standby', /Standby/.test(armed), armed.trim());
+  // GO 1: broadcast cue switches the scene
+  await page.click('#showBar .sb-go');
+  await page.waitForTimeout(600);
+  const sceneNow = await page.evaluate(() => window.__app.currentScene().name);
+  check('broadcast cue switches the studio scene', startScene !== 'Just Chatting' && sceneNow === 'Just Chatting', `${startScene} → ${sceneNow}`);
+
+  // GO 2 + 3 (Space from the studio): audio + video cues
+  await page.focus('#sceneList');
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(2500);
+  const meters = await page.evaluate((id) => {
+    const a = window.__app.audio;
+    let peak = 0;
+    for (let i = 0; i < 5; i++) peak = Math.max(peak, a.meter(id));
+    return { show: peak };
+  }, showAudio.id);
+  check('cue audio reaches the studio mixer', meters.show > 0.3, `meter ${meters.show.toFixed(2)}`);
+  const stage = await page.evaluate(() => {
+    const st = window.__app.showHost.stage;
+    st.lastRender = 0; st.render();
+    const g = st.canvas.getContext('2d');
+    const d = g.getImageData(0, 0, st.canvas.width, st.canvas.height).data;
+    let lit = 0, n = 0;
+    for (let i = 3; i < d.length; i += 4 * 211) { n++; if (d[i] > 0) lit++; }
+    return { layers: st.layers.size, coverage: lit / n };
+  });
+  check('video cue plays into the Show video source', stage.layers === 1 && stage.coverage > 0.3, JSON.stringify(stage));
+  const running = await page.textContent('#showBar .sb-running');
+  check('studio cue bar lists running cues', /Q2/.test(running) && /Q3/.test(running), running.trim());
+  await page.screenshot({ path: path.join(outDir, '2-studio-running-cues.png') });
+
+  // GO 4: broadcast cue goes live on every canvas; the stream must carry the cue's tone.
+  // Mute everything except the show so the level measured in the stream can only be the cue.
+  await page.evaluate(() => {
+    for (const src of Object.values(window.__app.collection.sources)) if (src.type !== 'show_audio') src.muted = true;
+    window.__app.commit();
+  });
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(8000);
+  const live = await page.evaluate(() => ['horizontal', 'vertical'].map((k) => window.__app.isLive(k)));
+  check('broadcast cue goes live on both canvases', live[0] && live[1]);
+  await page.screenshot({ path: path.join(outDir, '3-live-from-a-cue.png') });
+
+  // ---- phone camera: real HTTPS server, a second page as the phone ----
+  await page.evaluate(() => window.__app.applySettings({ phones: { enabled: true, port: 0 } }));
+  await page.evaluate(() => window.api.phones.start({ port: 0 }));
+  const info = await page.evaluate(() => window.api.phones.info());
+  const local = `https://127.0.0.1:${info.port}/?k=${info.key}`;
+  check('phone server is running with a join key', info.running && info.key && info.key.length >= 10, `port ${info.port}`);
+  const phoneCtx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, permissions: ['camera', 'microphone'] });
+  const phone = await phoneCtx.newPage();
+  phone.on('pageerror', (e) => errors.push('phone: ' + e.message));
+  await phone.goto(local);
+  await phone.fill('#name', 'Stage left iPhone');
+  await phone.dispatchEvent('#name', 'change');
+  await phone.click('#go');
+  await page.waitForFunction(() => window.__app.phones.list().some((p) => p.streaming), null, { timeout: 20000 }).catch(() => {});
+  const plist = await page.evaluate(() => window.__app.phones.list());
+  check('phone connects over WebRTC and is listed', plist.some((p) => p.streaming && p.name === 'Stage left iPhone'), JSON.stringify(plist.map((p) => [p.name, p.streaming])));
+  await page.evaluate(() => { const p = window.__app.phones.list().find((x) => x.streaming); window.__app.addPhoneSource(p); });
+  await page.waitForTimeout(3000);
+  const phoneSrc = await page.evaluate(() => {
+    const s = Object.values(window.__app.collection.sources).find((x) => x.type === 'phone');
+    const r = window.__app.runtimes.get(s.id);
+    return { ready: r.ready, w: r.nativeW, h: r.nativeH, status: r.status };
+  });
+  check('phone camera source shows video', phoneSrc.ready && phoneSrc.w > 0, JSON.stringify(phoneSrc));
+  await phone.waitForFunction(() => document.body.classList.contains('live'), null, { timeout: 5000 }).catch(() => {});
+  const tally = await phone.textContent('#badge');
+  check('phone shows the on-air tally', /ON AIR/.test(tally), tally);
+  await phone.screenshot({ path: path.join(outDir, '7-phone-on-air.png') });
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: path.join(outDir, '4-phone-in-scene.png') });
+
+  // phones dialog with QR
+  await page.click('#btnPhones');
+  await page.waitForTimeout(500);
+  check('phones dialog shows a QR code', await page.evaluate(() => !!document.querySelector('.qr-box svg path')));
+  await page.screenshot({ path: path.join(outDir, '5-phones-dialog.png') });
+  await page.keyboard.press('Escape');
+
+  // program output to the default device
+  const outs = await page.evaluate(async () => (await window.__app.audio.setProgramOutputs([{ deviceId: 'default', label: 'Default', channel: 0 }])).map((o) => ({ ok: o.ok, error: o.error, channels: o.channels })));
+  check('program mix opens on an extra output', outs.length === 1 && outs[0].ok, JSON.stringify(outs));
+  await page.click('#btnSettings');
+  await page.click('.tabs button[data-tab="audio"]');
+  await page.click('text=Add output');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(outDir, '6-audio-outputs.png') });
+  await page.keyboard.press('Escape');
+
+  // Show tab with a broadcast cue in the inspector
+  await page.click('.view-tab[data-tab="show"]');
+  await frame.evaluate(() => {
+    const { S } = window.__cueline;
+    const c = S.show.cueLists[0].cues[0];
+    S.sel = new Set([c.id]); S.focusId = c.id; S.tab = 'type';
+    window.dispatchEvent(new Event('focus'));
+  });
+  await frame.evaluate(() => document.querySelector('#cue-list .cue-row, #cue-list [data-id]')?.click());
+  await page.waitForTimeout(300);
+  await frame.evaluate(() => { const t = [...document.querySelectorAll('#inspector-tabs .itab')].find((b) => b.textContent === 'Broadcast'); if (t) t.click(); });
+  await page.waitForTimeout(300);
+  const insp = await frame.evaluate(() => document.querySelector('#inspector-body') && document.querySelector('#inspector-body').textContent);
+  check('broadcast cue inspector lists studio scenes', /Action/.test(insp || '') && /Scene/.test(insp || ''), (insp || '').slice(0, 80));
+  await page.screenshot({ path: path.join(outDir, '8-show-tab.png') });
+  await page.click('.view-tab[data-tab="studio"]');
+
+  // stop everything
+  await page.evaluate(async () => { for (const k of ['horizontal', 'vertical']) if (window.__app.isLive(k)) await window.__app.stopLive(k); });
+  await page.waitForTimeout(3000);
+  await phoneCtx.close();
+  await browser.close();
+  phones.stop();
+  server.close();
+
+  // The stream outputs: right size, H.264 + AAC, and the cue's 440 Hz tone is audible in them.
+  const probe = (f) => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_name,width,height:format=duration', '-of', 'json', f]).toString());
+  for (const [f, w, hgt] of [['youtube.flv', 1280, 720], ['facebook.flv', 1280, 720], ['tiktok.flv', 720, 1280], ['instagram.flv', 720, 1280]]) {
+    const file = path.join(outDir, f);
+    if (!fs.existsSync(file)) { check(`stream ${f}`, false, 'missing'); continue; }
+    const p = probe(file);
+    const v = p.streams.find((s) => s.codec_name === 'h264');
+    const a = p.streams.find((s) => s.codec_name === 'aac');
+    let vol = -91;
+    try {
+      const outp = execFileSync('ffmpeg', ['-v', 'info', '-i', file, '-af', 'volumedetect', '-vn', '-f', 'null', '-'], { stdio: ['ignore', 'pipe', 'pipe'] }).toString();
+      void outp;
+    } catch (e) { /* volumedetect logs on stderr */ }
+    try {
+      const r = require('child_process').spawnSync('ffmpeg', ['-i', file, '-af', 'volumedetect', '-vn', '-f', 'null', '-'], { encoding: 'utf8' });
+      const m = /max_volume: (-?[\d.]+) dB/.exec(r.stderr);
+      if (m) vol = parseFloat(m[1]);
+    } catch (e) { /* ignore */ }
+    check(`stream ${f}`, !!(v && a && v.width === w && v.height === hgt && vol > -30), `${v ? `${v.width}x${v.height}` : 'no video'} ${a ? 'aac' : 'no audio'} ${parseFloat(p.format.duration).toFixed(1)}s, max ${vol} dB`);
+  }
+  const realErrors = errors.filter((e) => !/favicon|ERR_NAME_NOT_RESOLVED|irc-ws|sb:\/\/media/.test(e));
+  check('no page errors', !realErrors.length, realErrors.slice(0, 5).join(' | '));
+  console.log(ok ? `PASS cue-stream (screenshots in ${outDir})` : `FAIL cue-stream (screenshots in ${outDir})`);
+  process.exit(ok ? 0 : 1);
+})().catch((e) => { console.error(e); process.exit(1); });

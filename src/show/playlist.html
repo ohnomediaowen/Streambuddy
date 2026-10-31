@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <title>Playlist</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="playlist.css">
+</head>
+<body>
+  <div id="pl-app">
+    <header class="pl-bar">
+      <div id="lists" class="pl-lists" role="tablist"></div>
+      <button id="list-add" class="iconbtn" title="New playlist" aria-label="New playlist">+</button>
+      <div class="spacer"></div>
+      <button id="on-top" class="chip" title="Keep this window above other windows">Pin</button>
+    </header>
+
+    <section class="pl-now">
+      <div class="np-text">
+        <div class="np-state" id="np-state">Stopped</div>
+        <div class="np-title" id="np-title">Add music to start</div>
+        <div class="np-next" id="np-next"></div>
+      </div>
+      <div class="np-scrub" id="np-scrub" title="Click or drag to move within the track">
+        <span class="np-el" id="np-el">0:00</span>
+        <div class="np-track"><div class="np-fill" id="np-fill"></div><div class="np-knob" id="np-knob"></div></div>
+        <span class="np-rem" id="np-rem">-0:00</span>
+      </div>
+      <div class="np-controls">
+        <div class="np-transport">
+          <button class="np-btn" id="t-prev" title="Previous track (or back to the start of this one)" aria-label="Previous"></button>
+          <button class="np-btn big" id="t-play" title="Play / pause" aria-label="Play"></button>
+          <button class="np-btn" id="t-stop" title="Stop (fades out; click again to stop now)" aria-label="Stop"></button>
+          <button class="np-btn" id="t-next" title="Next track" aria-label="Next"></button>
+        </div>
+        <div class="np-opts">
+          <button class="chip" id="opt-loop" title="Start again from the top after the last track">Loop list</button>
+          <button class="chip" id="opt-shuffle" title="Play the tracks in a random order">Shuffle</button>
+          <label class="np-sel" title="How long each track overlaps the next">Crossfade <select id="opt-xf" class="inp"></select></label>
+        </div>
+        <div class="np-master" title="Playlist master level (double-click for 0 dB)">
+          <span class="lbl">Master</span>
+          <div class="np-meter"><i id="np-meter"></i></div>
+          <input id="master" type="range" min="-60" max="12" step="0.5" value="0" aria-label="Playlist master level">
+          <output id="master-val">0.0 dB</output>
+        </div>
+      </div>
+    </section>
+
+    <div class="pl-tools">
+      <button class="btn" id="add-files">Add music…</button>
+      <button class="btn" id="play-sel" disabled>Play now</button>
+      <button class="btn" id="next-sel" disabled>Play next</button>
+      <button class="btn" id="remove-sel" disabled>Remove</button>
+      <span class="spacer"></span>
+      <span class="hint" id="list-total"></span>
+    </div>
+    <main id="tracks" class="pl-tracks" tabindex="0" aria-label="Tracks"></main>
+    <footer class="pl-status"><span id="status"></span><span class="spacer"></span><span id="output"></span></footer>
+  </div>
+  <script type="module" src="playlist.js"></script>
+</body>
+</html>

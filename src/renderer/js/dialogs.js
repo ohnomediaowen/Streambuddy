@@ -2,6 +2,7 @@
 import { h, clear, icon, toast } from './dom.js';
 import { SOURCE_TYPES } from './runtime.js';
 import { CHAT_PLATFORMS } from './chat.js';
+import { qrSvg } from './qr.js';
 
 const L = window.SBLayout;
 
@@ -122,7 +123,7 @@ export async function sourceProperties(app, src, { isNew = false } = {}) {
       const grid = h('div', { class: 'capture-grid' }, h('p', { class: 'muted' }, 'Looking for screens and windows…'));
       extra.append(grid);
       if (app.platform === 'darwin' && app.screenAccess !== 'granted') {
-        extra.append(h('div', { class: 'notice' }, 'macOS needs Screen Recording permission for Stream Buddy. ',
+        extra.append(h('div', { class: 'notice' }, 'macOS needs Screen Recording permission for Cue Stream. ',
           h('button', { class: 'link', onClick: () => window.api.openScreenSettings() }, 'Open Privacy settings'),
           ' then restart the app.'));
       }
@@ -153,8 +154,46 @@ export async function sourceProperties(app, src, { isNew = false } = {}) {
       devs.forEach((d, i) => sel.append(h('option', { value: d.deviceId, selected: d.deviceId === s.deviceId }, d.label || `Camera ${i + 1}`)));
       if (!s.deviceId && devs[0]) { s.deviceId = devs[0].deviceId; s.label = devs[0].label; }
       sel.addEventListener('change', () => { const d = devs.find((x) => x.deviceId === sel.value); s.deviceId = d.deviceId; s.label = d.label; });
+      extra.append(h('p', { class: 'field-hint' },
+        'Iriun Webcam, NDI (through the free NDI Tools “NDI Webcam Input” / “NDI Virtual Input”), Camo, OBS Virtual Camera and capture cards all appear in this list once their app is running. For several iPhones over Wi-Fi without an app, use a Phone camera source.'));
       break;
     }
+    case 'phone': {
+      const list = h('div', { class: 'phone-pick' });
+      const draw = () => {
+        clear(list);
+        const phones = app.phones.list();
+        if (!phones.length) list.append(h('p', { class: 'muted' }, 'No phones yet. Connect one first; it appears here as soon as its camera page opens.'));
+        for (const p of phones) {
+          list.append(h('label', { class: 'phone-row' + (p.id === s.phoneId ? ' selected' : '') },
+            h('input', { type: 'radio', name: 'phonePick', checked: p.id === s.phoneId, onChange: () => { s.phoneId = p.id; s.phoneName = p.name; if (!draft.name || /^Phone camera( \d+)?$/.test(draft.name)) { draft.name = p.name; nameIn.value = p.name; } draw(); } }),
+            h('span', { class: 'dot ' + (p.streaming ? 'on' : p.connected ? 'idle' : 'off') }),
+            h('span', null, h('strong', null, p.name), h('span', { class: 'muted' }, ` ${p.model || ''} · ${p.streaming ? 'sending video' : p.connected ? 'page open, camera not started' : 'offline'}`))));
+        }
+      };
+      const nameIn = body.querySelector('input');
+      draw();
+      const off = app.phones.onChange(draw);
+      extra.append(field('Phone', list));
+      extra.append(h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onClick: () => phonesDialog(app) }, icon('qr'), ' Connect a phone…')));
+      extra.append(check('Use the phone’s microphone if it sends one', s.useAudio !== false, (v) => { s.useAudio = v; }));
+      draft.__cleanup = off;
+      break;
+    }
+    case 'show_video': {
+      const H = app.settings.canvases.horizontal;
+      extra.append(h('p', { class: 'muted' }, 'Shows what the video and image cues in the Show tab are playing, with their fades. Their sound goes to this source’s mixer channel. Add it to any scene; every Show video source shows the same picture.'));
+      extra.append(h('div', { class: 'grid2' },
+        field('Width', num(s.width || H.width, (v) => { s.width = v; }, { min: 16, max: 7680 })),
+        field('Height', num(s.height || H.height, (v) => { s.height = v; }, { min: 16, max: 4320 }))));
+      extra.append(colorField('Background while a cue plays', s.background || 'rgba(0, 0, 0, 0)', (v) => { s.background = /,\s*0\)$/.test(v) ? '' : v; }));
+      break;
+    }
+    case 'show_audio':
+      extra.append(field('Sound from', select([['all', 'Everything (cues, sound pad and playlist)'], ['cues', 'Cue list only'], ['pad', 'Sound pad only'], ['playlist', 'Playlist only']], s.bus || 'all', (v) => { s.bus = v; })));
+      extra.append(h('p', { class: 'field-hint' }, 'The show also plays through its own outputs (Show Settings › Audio), so you can feed a PA or Dante while the same sound goes to your stream.'));
+      extra.append(check('Always on (play in every scene)', draft.global, (v) => { draft.global = v; }));
+      break;
     case 'audio_in': {
       const sel = h('select', { 'aria-label': 'Audio input' });
       extra.append(field('Device', sel));
@@ -241,7 +280,7 @@ export async function sourceProperties(app, src, { isNew = false } = {}) {
       extra.append(h('p', { class: 'muted' }, 'This scene is shown as a layer. Its layout comes from its own horizontal arrangement.'));
       break;
     case 'unsupported':
-      extra.append(h('p', { class: 'muted' }, `This came from an OBS source type (${src.obsType || 'unknown'}) that Stream Buddy can’t render. Replace it with a supported source.`));
+      extra.append(h('p', { class: 'muted' }, `This came from an OBS source type (${src.obsType || 'unknown'}) that Cue Stream can’t render. Replace it with a supported source.`));
       break;
     default: break;
   }
@@ -255,7 +294,7 @@ export async function sourceProperties(app, src, { isNew = false } = {}) {
         { label: 'Cancel', onClick: (c) => c(null) },
         { label: isNew ? 'Add source' : 'Save', primary: true, onClick: (c) => c(draft) },
       ],
-      onClose: (r) => resolve(r),
+      onClose: (r) => { if (draft.__cleanup) draft.__cleanup(); delete draft.__cleanup; resolve(r); },
     });
   });
 }
@@ -337,7 +376,9 @@ export function destinationDialog(app, dest, canvasKey) {
 export function settingsDialog(app, tab = 'destinations') {
   const s = JSON.parse(JSON.stringify(app.settings));
   const live = app.isEncoding();
-  const tabs = [['destinations', 'Destinations'], ['chat', 'Chat'], ['video', 'Video'], ['output', 'Encoding'], ['recording', 'Recording'], ['audio', 'Audio'], ['about', 'About']];
+  const tabs = [['destinations', 'Destinations'], ['chat', 'Chat'], ['video', 'Video'], ['output', 'Encoding'], ['recording', 'Recording'], ['audio', 'Audio'], ['phones', 'Phone cameras'], ['about', 'About']];
+  s.programOutputs = Array.isArray(s.programOutputs) ? s.programOutputs : [];
+  s.phones = s.phones || { enabled: false, port: 8765 };
   s.chat = s.chat || { connections: [] };
   s.chat.connections = s.chat.connections || [];
   const nav = h('nav', { class: 'tabs', role: 'tablist' });
@@ -416,7 +457,7 @@ export function settingsDialog(app, tab = 'destinations') {
             field('Message', text(s.chat.announceText || '🔴 I’m live now!', (v) => { s.chat.announceText = v; })),
             h('div', { class: 'row' }, h('button', { class: 'btn', onClick: async () => {
               if (!s.chat.discordWebhook) { toast('Paste a webhook URL first.', 'error'); return; }
-              try { await window.api.chatAnnounce(s.chat.discordWebhook, 'Stream Buddy test message ✅'); toast('Test message sent to Discord', 'ok'); } catch (e) { toast(e.message, 'error'); }
+              try { await window.api.chatAnnounce(s.chat.discordWebhook, 'Cue Stream test message ✅'); toast('Test message sent to Discord', 'ok'); } catch (e) { toast(e.message, 'error'); }
             } }, 'Send test message'))));
       }
       case 'video':
@@ -446,13 +487,49 @@ export function settingsDialog(app, tab = 'destinations') {
       }
       case 'audio': {
         const sel = h('select', { onChange: (e) => { s.monitorDeviceId = e.target.value; } }, h('option', { value: 'default' }, 'System default'));
-        navigator.mediaDevices.enumerateDevices().then((ds) => ds.filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'default').forEach((d) => sel.append(h('option', { value: d.deviceId, selected: d.deviceId === s.monitorDeviceId }, d.label || 'Output'))));
-        return h('div', { class: 'form' }, field('Monitoring device', sel, 'Where sources play when you turn on monitoring (the headphones button in the mixer).'));
+        const outsBox = h('div', { class: 'dest-list' });
+        let devices = [];
+        const pairOpts = (n) => Array.from({ length: Math.max(1, Math.floor(n / 2)) }, (_, i) => [i * 2, `Outputs ${i * 2 + 1}–${i * 2 + 2}`]);
+        const drawOuts = () => {
+          clear(outsBox);
+          if (!s.programOutputs.length) outsBox.append(h('p', { class: 'muted' }, 'The stream mix only goes to your stream and recordings. Add an output to also play it on a sound card or Dante channels.'));
+          s.programOutputs.forEach((o) => {
+            const devSel = select([['', 'Choose a device…'], ...devices.map((d) => [d.deviceId, d.label || 'Output'])], o.deviceId || '', (v) => {
+              o.deviceId = v; o.label = (devices.find((d) => d.deviceId === v) || {}).label || '';
+            });
+            const isDante = /dante/i.test(o.label || '');
+            outsBox.append(h('div', { class: 'out-row' },
+              devSel,
+              select(pairOpts(64), o.channel | 0, (v) => { o.channel = parseInt(v, 10); }),
+              check('On', o.enabled !== false, (v) => { o.enabled = v; }),
+              h('button', { class: 'icon-btn', 'aria-label': 'Remove output', onClick: () => { s.programOutputs = s.programOutputs.filter((x) => x !== o); drawOuts(); } }, icon('trash', 14)),
+              isDante ? h('span', { class: 'pill' }, 'Dante') : null));
+          });
+        };
+        navigator.mediaDevices.enumerateDevices().then((ds) => {
+          devices = ds.filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
+          devices.forEach((d) => sel.append(h('option', { value: d.deviceId, selected: d.deviceId === s.monitorDeviceId }, d.label || 'Output')));
+          drawOuts();
+        });
+        drawOuts();
+        return h('div', { class: 'form' },
+          field('Monitoring device', sel, 'Where sources play when you turn on monitoring (the headphones button in the mixer).'),
+          h('fieldset', null, h('legend', null, 'Program outputs'),
+            h('p', { class: 'field-hint' }, 'Play the stream mix (everything in the mixer) on more devices: a second sound card, an audio interface, or Dante channels through Dante Virtual Soundcard or a Dante card. Pick the device and the output pair. On Windows, choose the Dante device’s WDM outputs; a device that offers fewer channels uses its last pair.'),
+            outsBox,
+            h('div', { class: 'row' }, h('button', { class: 'btn', onClick: () => { s.programOutputs.push({ deviceId: '', label: '', channel: 0, enabled: true }); drawOuts(); } }, icon('plus'), ' Add output'))),
+          h('p', { class: 'field-hint' }, 'Cue, sound pad and playlist outputs (including Dante channel routing per cue) are in Show Settings › Audio.'));
+      }
+      case 'phones': {
+        return h('div', { class: 'form' },
+          check('Let phones connect as cameras', s.phones.enabled, (v) => { s.phones.enabled = v; }),
+          field('Port', num(s.phones.port || 8765, (v) => { s.phones.port = v; }, { min: 1024, max: 65535 }), 'Phones connect to https://<this computer>:<port>. Allow Cue Stream through the firewall when asked.'),
+          h('div', { class: 'row' }, h('button', { class: 'btn', onClick: () => { closeRef.close(); phonesDialog(app); } }, icon('qr'), ' Show the QR code…')));
       }
       case 'about':
         return h('div', { class: 'form about' },
-          h('p', null, h('strong', null, `Stream Buddy ${app.version}`)),
-          h('p', { class: 'muted' }, 'Stream horizontally and vertically at the same time, to as many platforms as you like.'),
+          h('p', null, h('strong', null, `Cue Stream ${app.version}`)),
+          h('p', { class: 'muted' }, 'Show control and live streaming in one app: run cues, sound pads and playlists, and stream horizontally and vertically to as many platforms as you like.'),
           h('p', null, h('button', { class: 'link', onClick: () => window.api.openExternal('https://github.com/ohnomediaowen/Streambuddy') }, 'github.com/ohnomediaowen/Streambuddy')),
           h('p', { class: 'muted' }, 'Encoding by FFmpeg (LGPL/GPL). Built with Electron.'));
       default: return h('div');
@@ -464,7 +541,14 @@ export function settingsDialog(app, tab = 'destinations') {
     title: 'Settings', body, wide: true,
     actions: [
       { label: 'Cancel', onClick: (c) => c() },
-      { label: 'Save', primary: true, onClick: async (c) => { const { destinations, ...rest } = s; await app.applySettings(rest); c(); } },
+      { label: 'Save', primary: true, onClick: async (c) => {
+        const { destinations, ...rest } = s;
+        rest.programOutputs = (rest.programOutputs || []).filter((o) => o.deviceId);
+        const phonesChanged = JSON.stringify(rest.phones) !== JSON.stringify(app.settings.phones);
+        await app.applySettings(rest);
+        if (phonesChanged) { if (rest.phones.enabled) await window.api.phones.start(rest.phones); else await window.api.phones.stop(); }
+        c();
+      } },
     ],
   });
   show(tab);
@@ -558,3 +642,54 @@ export function contextMenu(x, y, items) {
 }
 
 export { L };
+
+// ---------- phone cameras ----------
+export async function phonesDialog(app) {
+  if (!(app.settings.phones && app.settings.phones.enabled)) {
+    await app.applySettings({ phones: { ...(app.settings.phones || {}), enabled: true } });
+  }
+  let info = await window.api.phones.info();
+  if (!info.running) info = await window.api.phones.start(app.settings.phones);
+  const body = h('div', { class: 'phones' });
+  let urlIndex = 0;
+  const draw = () => {
+    const urls = info.urls || [];
+    clear(body);
+    if (info.error) body.append(h('div', { class: 'notice error' }, info.error));
+    if (!urls.length) { body.append(h('div', { class: 'notice' }, 'This computer isn’t on a network. Connect it to the same Wi-Fi or switch as your phones.')); }
+    const u = urls[Math.min(urlIndex, urls.length - 1)];
+    const left = h('div', { class: 'qr-box' });
+    if (u && info.running) {
+      left.append(qrSvg(u.url, 220));
+      if (urls.length > 1) left.append(field('Network', select(urls.map((x, i) => [i, `${x.name}${x.virtual ? ' (virtual)' : ''} — ${x.url.split('/')[2].split(':')[0]}`]), urlIndex, (v) => { urlIndex = parseInt(v, 10); draw(); })));
+      left.append(h('code', { class: 'url' }, u.url));
+      left.append(h('div', { class: 'row' }, h('button', { class: 'btn btn-small', onClick: () => navigator.clipboard.writeText(u.url).then(() => toast('Link copied', 'ok')) }, icon('copy', 12), ' Copy link')));
+    }
+    const phones = app.phones.list();
+    const right = h('div', { class: 'phone-help' },
+      h('ol', null,
+        h('li', null, 'Put the phone on the same Wi-Fi as this computer.'),
+        h('li', null, 'Scan the code with the Camera app and open the link.'),
+        h('li', null, 'The phone warns that the connection isn’t private (the certificate is made by Cue Stream, not a public authority). Tap ', h('b', null, 'Show Details › visit this website'), ' (Safari) or ', h('b', null, 'Advanced › Proceed'), ' (Chrome). You only do this once per phone.'),
+        h('li', null, 'Name the camera, tap ', h('b', null, 'Start camera'), ' and allow the camera.'),
+        h('li', null, 'Here, add a ', h('b', null, 'Phone camera'), ' source and pick the phone.')),
+      h('h4', null, 'Phones'),
+      phones.length ? h('ul', { class: 'phone-list' }, phones.map((p) => h('li', null,
+        h('span', { class: 'dot ' + (p.streaming ? 'on' : p.connected ? 'idle' : 'off') }),
+        h('strong', null, p.name), h('span', { class: 'muted' }, ` ${p.streaming ? 'sending video' : p.connected ? 'page open' : 'offline'}${p.live ? ' · on air' : ''}`),
+        h('button', { class: 'btn btn-small', onClick: () => { closeRef.close(); app.addPhoneSource(p); } }, 'Add to scene'))))
+        : h('p', { class: 'muted' }, 'None yet.'),
+      h('p', { class: 'field-hint' }, 'Several phones can connect at once. The phone shows a red border while its camera is in the scene on air. Iriun Webcam and NDI cameras are added as normal Camera sources instead.'));
+    body.append(left, right);
+  };
+  draw();
+  app._phonesDialog = { refresh: () => { window.api.phones.info().then((i) => { info = i; draw(); }); } };
+  const closeRef = modal({
+    title: 'Connect a phone camera', body, wide: true,
+    actions: [
+      { label: 'New link (disconnect old phones)', onClick: async () => { info = await window.api.phones.start({ ...app.settings.phones, newKey: true }); draw(); } },
+      { label: 'Done', primary: true, onClick: (c) => c() },
+    ],
+    onClose: () => { app._phonesDialog = null; },
+  });
+}

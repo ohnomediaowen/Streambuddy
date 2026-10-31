@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' media:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: media:; media-src 'self' blob: media:">
+  <title>Cue Stream</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="frame-bridge.js"></script>
+</head>
+<body>
+  <div id="app">
+    <header id="desk">
+      <button id="estop" class="estop" title="Emergency stop: stop all audio and video (Esc)" aria-label="Stop all (Esc)">
+        <span class="estop-word">STOP</span>
+        <span class="estop-key">Esc</span>
+      </button>
+      <button id="go" class="go" aria-label="GO">
+        <span class="go-light" aria-hidden="true"></span>
+        <span class="go-word">GO</span>
+      </button>
+      <div id="standby" aria-live="polite">
+        <div class="sb-top">
+          <span id="sb-state" class="sb-state"></span>
+          <span id="standby-num" class="sb-num"></span>
+          <span id="standby-name" class="sb-name"></span>
+        </div>
+        <div id="standby-notes" class="sb-notes"></div>
+      </div>
+      <div class="desk-right">
+        <button id="btn-pause" class="tbtn" title="Pause all (⌘/Ctrl+P)"><span class="ico"></span><span class="lbl">Pause all</span></button>
+        <div class="master" title="Master volume (double-click to reset)">
+          <input id="master-vol" type="range" min="-60" max="12" step="0.5" value="0" aria-label="Master volume">
+          <output id="master-val">0.0 dB</output>
+          <div class="meter" aria-hidden="true"><div id="meter-fill"></div><div id="meter-peak"></div></div>
+        </div>
+        <button id="btn-settings" class="iconbtn lg" title="Settings (⌘/Ctrl+,)" aria-label="Settings"></button>
+      </div>
+    </header>
+
+    <nav id="toolbar">
+      <div id="list-tabs" role="tablist"></div>
+      <button id="add-list" class="iconbtn" title="New cue list (⌘/Ctrl+Shift+N)" aria-label="New cue list">+</button>
+      <div class="spacer"></div>
+      <div id="add-cues" class="add-cues" aria-label="Add cue"></div>
+      <label class="find" id="find-wrap" title="Find cue (⌘/Ctrl+F)">
+        <span class="ico" id="find-ico"></span>
+        <input id="find" type="search" placeholder="Find" aria-label="Find cue" spellcheck="false">
+      </label>
+      <button id="pad-btn" class="chip" title="Sound pad (⌘/Ctrl+B)"><span class="ico"></span><span>Pad</span></button>
+      <button id="pl-btn" class="chip pl-chip" title="Playlist (⌘/Ctrl+J)"><span class="ico"></span><span class="lbl">Playlist</span></button>
+      <button id="link-btn" class="chip" title="Network link"><span class="ico"></span><span id="link-lbl">Link off</span></button>
+      <button id="video-btn" class="chip" title="Video output"><span class="ico"></span><span id="video-lbl">Video off</span></button>
+      <button id="show-mode" class="chip mode" title="Show mode locks editing (⌘/Ctrl+L)">Edit</button>
+    </nav>
+
+    <main id="workspace">
+      <section id="list-pane">
+        <div id="cue-head-wrap"><div class="cue-head" id="cue-head" role="row"></div></div>
+        <div id="cue-list" tabindex="0" role="grid" aria-label="Cue list"></div>
+      </section>
+      <aside id="active-pane">
+        <div id="active-grip" title="Drag to resize the Active panel (double-click to reset)"></div>
+        <div class="pane-title"><span>Active</span><span id="active-count" class="count"></span></div>
+        <div id="active-list"></div>
+      </aside>
+    </main>
+
+    <section id="transport" aria-label="Transport">
+     <div class="t-row t-main">
+      <div class="t-btns">
+        <button class="t-btn" id="t-restart" title="Back to start of cue"></button>
+        <button class="t-btn" id="t-back" title="Skip back"></button>
+        <button class="t-btn main" id="t-play" title="Play / pause"></button>
+        <button class="t-btn" id="t-fwd" title="Skip forward"></button>
+        <button class="t-btn" id="t-stop" title="Stop this cue"></button>
+      </div>
+      <div class="t-cue">
+        <span id="t-type" class="t-type"></span>
+        <span id="t-num" class="t-num"></span>
+        <span id="t-name" class="t-name"></span>
+      </div>
+      <div class="t-scrub">
+        <span id="t-el" class="t-time">--:--.--</span>
+        <div id="t-track" class="t-track"><div id="t-fill"></div><div id="t-thumb"></div></div>
+        <span id="t-rem" class="t-time rem">--:--.--</span>
+      </div>
+      <div class="t-btns">
+        <button class="t-btn" id="t-up" title="Playhead up (↑)"></button>
+        <button class="t-btn" id="t-down" title="Playhead down (↓)"></button>
+      </div>
+     </div>
+     <div class="t-row t-pad" id="t-pad" hidden>
+      <div class="t-btns">
+        <button class="t-btn" id="tp-open" title="Show the sound pad window"></button>
+        <button class="t-btn" id="tp-stop" title="Stop this pad"></button>
+        <button class="t-btn" id="tp-stopall" title="Stop every pad"></button>
+      </div>
+      <div class="t-cue">
+        <span class="t-tag">Pad</span>
+        <span id="tp-name" class="t-name"></span>
+        <span id="tp-more" class="t-more"></span>
+      </div>
+      <div class="t-scrub">
+        <span id="tp-el" class="t-time">--:--.--</span>
+        <div class="t-track static"><div id="tp-fill"></div></div>
+        <span id="tp-rem" class="t-time rem">--:--.--</span>
+      </div>
+      <div class="t-btns t-spacer"></div>
+     </div>
+    </section>
+
+    <div id="splitter" title="Drag to resize the inspector"></div>
+    <section id="inspector">
+      <div id="inspector-tabs" role="tablist"></div>
+      <div id="inspector-body"></div>
+    </section>
+
+    <footer id="statusbar">
+      <span id="status-file"></span>
+      <span id="status-msg" class="status-msg"></span>
+      <span class="spacer"></span>
+      <span id="status-cues"></span>
+      <span id="status-audio"></span>
+    </footer>
+  </div>
+
+  <dialog id="modal"></dialog>
+  <div id="link-banner" hidden></div>
+  <div id="drop-overlay" hidden><div>Drop audio, video or image files to add cues</div></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

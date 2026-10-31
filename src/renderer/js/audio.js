@@ -33,6 +33,49 @@ export class AudioEngine {
     }
   }
 
+  // Extra copies of the program mix (what goes out on stream) on other sound cards or Dante
+  // channels, e.g. to feed a PA, a recorder or another room. Each runs on its own audio clock.
+  // outs: [{ deviceId, label, channel }] where channel is the first of a pair (0 = outputs 1-2).
+  async setProgramOutputs(outs) {
+    const want = (outs || []).filter((o) => o && o.deviceId && o.enabled !== false);
+    const key = JSON.stringify(want.map((o) => [o.deviceId, o.channel | 0, o.mono ? 1 : 0]));
+    if (key === this._outKey) return this.programOutputs || [];
+    this._outKey = key;
+    for (const o of this.programOutputs || []) { try { await o.ctx.close(); } catch (e) { /* closed */ } }
+    this.programOutputs = [];
+    for (const o of want) {
+      const entry = { ...o, ok: false, channels: 2, error: '' };
+      try {
+        const ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
+        entry.ctx = ctx;
+        if (!ctx.setSinkId) throw new Error('This system can’t choose audio devices');
+        await ctx.setSinkId(o.deviceId === 'default' ? '' : o.deviceId);
+        const dest = ctx.destination;
+        const max = Math.max(2, dest.maxChannelCount || 2);
+        entry.channels = max;
+        try { dest.channelCount = max; dest.channelCountMode = 'explicit'; dest.channelInterpretation = max > 2 ? 'discrete' : 'speakers'; } catch (e) { /* device default */ }
+        const src = ctx.createMediaStreamSource(this.dest.stream);
+        const merger = ctx.createChannelMerger(max);
+        merger.connect(dest);
+        const first = Math.max(0, Math.min((o.channel | 0), max - (o.mono ? 1 : 2)));
+        if (first !== (o.channel | 0)) entry.error = `This device has ${max} outputs; using ${first + 1}${o.mono ? '' : `–${first + 2}`}`;
+        if (o.mono) {
+          const g = ctx.createGain(); g.channelCount = 1; g.channelCountMode = 'explicit'; g.channelInterpretation = 'speakers';
+          src.connect(g); g.connect(merger, 0, first);
+        } else {
+          const split = ctx.createChannelSplitter(2);
+          src.connect(split);
+          split.connect(merger, 0, first);
+          split.connect(merger, 1, first + 1);
+        }
+        await ctx.resume().catch(() => {});
+        entry.ok = true;
+      } catch (e) { entry.error = e.message || String(e); }
+      this.programOutputs.push(entry);
+    }
+    return this.programOutputs;
+  }
+
   // node: an AudioNode (MediaStreamSource / MediaElementSource)
   attach(id, node) {
     this.detach(id);

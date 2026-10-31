@@ -34,9 +34,7 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Unit tests
-        run: |
-          npm run test:import
-          node test/tlsTunnel.test.js
+        run: npm run test:unit
       - name: Check bundled FFmpeg (RTMPS, encoders)
         run: node build/check-ffmpeg.js
       - name: Build installer
@@ -46,7 +44,7 @@ jobs:
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
-          name: stream-buddy-${{ matrix.name }}
+          name: cue-stream-${{ matrix.name }}
           if-no-files-found: error
           path: |
             dist/*.exe
@@ -70,14 +68,14 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.version }}
-          name: Stream Buddy ${{ steps.ver.outputs.version }}
+          name: Cue Stream ${{ steps.ver.outputs.version }}
           target_commitish: ${{ github.sha }}
           make_latest: true
           files: artifacts/*
           body: |
             ## Download
-            - **Windows:** `Stream-Buddy-Setup-*.exe`
-            - **Mac (Apple Silicon, M1 and newer):** `Stream-Buddy-*-mac-arm64.dmg`
-            - **Mac (Intel):** `Stream-Buddy-*-mac-x64.dmg`
+            - **Windows:** `Cue-Stream-Setup-*.exe`
+            - **Mac (Apple Silicon, M1 and newer):** `Cue-Stream-*-mac-arm64.dmg`
+            - **Mac (Intel):** `Cue-Stream-*-mac-x64.dmg`
 
             First launch: Windows may show "Windows protected your PC" → **More info → Run anyway**. On Mac, right-click the app → **Open** (or System Settings → Privacy & Security → **Open Anyway**). This happens because the app isn't code-signed yet.
