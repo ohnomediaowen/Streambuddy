@@ -10,7 +10,7 @@ qt_add_executable(CueStream WIN32 MACOSX_BUNDLE
 target_link_libraries(CueStream PRIVATE CueStream::core Qt6::Widgets)
 target_compile_definitions(CueStream PRIVATE CS_VERSION="${PROJECT_VERSION}")
 set_target_properties(CueStream PROPERTIES
-  OUTPUT_NAME "Cue Stream"
+  OUTPUT_NAME CueStream # no space: Qt's deploy tools can't take one; the bundle and folder get the full name
   MACOSX_BUNDLE_GUI_IDENTIFIER com.ohnomedia.cuestream.native
   MACOSX_BUNDLE_BUNDLE_NAME "Cue Stream"
   MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
