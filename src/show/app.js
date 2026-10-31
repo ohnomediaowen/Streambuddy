@@ -3758,4 +3758,4 @@ async function init() {
 init();
 
 // Exposed for debugging from DevTools.
-window.__cueline = { S, engine, audio, video, prefs, padHost, plHost, setPref, remote: { action: (a) => onRemoteAction(a), structure: () => remoteStructure(), live: () => remoteLive() } };
+window.__cueline = { S, engine, audio, video, prefs, padHost, plHost, padAudio, plAudio, programTakes, setPref, remote: { action: (a) => onRemoteAction(a), structure: () => remoteStructure(), live: () => remoteLive() } };

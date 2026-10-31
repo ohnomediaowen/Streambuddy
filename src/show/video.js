@@ -7,6 +7,15 @@ export function mediaUrl(path) {
   return `media://local/${encodeURIComponent(path)}`;
 }
 
+// The studio's media URL (sb://media), which is CORS-enabled. Anything loaded with
+// crossOrigin='anonymous' (streamed audio routed through Web Audio, video pads drawn onto the
+// program) must use this: the show runs on sb://app, so media:// is another origin and Chromium
+// refuses those loads, which made every playlist track show "Error".
+export function corsMediaUrl(path) {
+  if (typeof globalThis.__cuelineMediaUrl === 'function') return globalThis.__cuelineMediaUrl(path);
+  return `sb://media/?p=${encodeURIComponent(path)}`;
+}
+
 export class VideoBackend {
   constructor(api) {
     this.api = api;

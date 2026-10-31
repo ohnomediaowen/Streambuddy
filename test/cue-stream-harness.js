@@ -40,6 +40,27 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(p).pipe(res);
 });
 
+// A second origin for media, like sb://media is to the show's sb://app.
+const other = http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://x');
+  const f = u.searchParams.get('p');
+  if (!f || !fs.existsSync(f)) { res.writeHead(404); res.end(); return; }
+  const size = fs.statSync(f).size;
+  const headers = { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream', 'Accept-Ranges': 'bytes' };
+  if (u.pathname === '/cors') headers['Access-Control-Allow-Origin'] = '*';
+  const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+  if (m && (m[1] || m[2])) {
+    const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+    const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+    res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': String(end - start + 1) });
+    fs.createReadStream(f, { start, end }).pipe(res);
+    return;
+  }
+  res.writeHead(200, { ...headers, 'Content-Length': String(size) });
+  fs.createReadStream(f).pipe(res);
+});
+let otherBase = '';
+
 const results = [];
 let ok = true;
 function check(name, cond, detail = '') {
@@ -52,6 +73,8 @@ function check(name, cond, detail = '') {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
   const base = `http://127.0.0.1:${port}`;
+  await new Promise((r) => other.listen(0, '127.0.0.1', r));
+  otherBase = `http://127.0.0.1:${other.address().port}`;
 
   const imported = importObsCollection(fs.readFileSync(path.join(__dirname, 'fixtures', 'obs-sample.json'), 'utf8'), { baseWidth: 1920, baseHeight: 1080 });
   const settings = defaultSettings(outDir);
@@ -71,11 +94,12 @@ function check(name, cond, detail = '') {
     executablePath: process.env.CHROMIUM_PATH || undefined,
     args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'],
   });
-  const ctx = await browser.newContext({ viewport: { width: 1480, height: 940 } });
+  // bypassCSP: the second media origin stands in for sb://media, which the show's CSP allows.
+  const ctx = await browser.newContext({ viewport: { width: 1480, height: 940 }, bypassCSP: true });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|WebSocket connection|twitch/.test(m.text())) errors.push(m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|WebSocket connection|twitch|\/nocors\?/.test(m.text())) errors.push(m.text()); });
 
   // ---- phone server (real) ----
   const phoneDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cs-phones-'));
@@ -257,6 +281,64 @@ function check(name, cond, detail = '') {
   check('studio cue bar lists running cues', /Q2/.test(running) && /Q3/.test(running), running.trim());
   await page.screenshot({ path: path.join(outDir, '2-studio-running-cues.png') });
 
+  // ---- playlist: tracks stream from disk with crossOrigin, from another origin (as sb://media is
+  // to the show's sb://app). Without CORS every track showed "Error"; with it they load. ----
+  const plCheck = async (mediaBase) => frame.evaluate(async ({ tone, mediaBase }) => {
+    globalThis.__cuelineMediaUrl = (p) => `${mediaBase}?p=${encodeURIComponent(p)}`;
+    const { plHost, plAudio, S } = window.__cueline;
+    plAudio.forget(tone);
+    const list = S.show.playlists.lists[0];
+    list.tracks.length = 0;
+    plHost.handle({ type: 'add', listId: list.id, paths: [tone] });
+    const cue = { type: 'audio', file: tone };
+    await plAudio.ensureLoaded(cue).catch(() => {});
+    return { error: plAudio.fileError(cue), duration: plAudio.getDuration(cue) };
+  }, { tone: path.join(FIX, 'tone.wav'), mediaBase });
+  const noCors = await plCheck(`${otherBase}/nocors`);
+  check('playlist: cross-origin media without CORS fails (the old bug)', !!noCors.error, JSON.stringify(noCors));
+  const withCors = await plCheck(`${otherBase}/cors`);
+  check('playlist: tracks load from the CORS-enabled media URL', !withCors.error && withCors.duration > 0.5, JSON.stringify(withCors));
+  await frame.evaluate(() => window.__cueline.plHost.transport({ op: 'play' }));
+  await page.waitForTimeout(1200);
+  const plStatus = await frame.evaluate(() => { const st = window.__cueline.plHost.status(); return { playing: st.playing, meter: window.__cueline.plAudio.meter() }; });
+  check('playlist plays', plStatus.playing && plStatus.meter > -40 && plStatus.meter !== null, JSON.stringify(plStatus));
+  await frame.evaluate(() => window.__cueline.plHost.transport({ op: 'stopNow' }));
+
+  // ---- video pad: takes the program feed, its sound uses the pad's routing, then cuts back ----
+  // Share of program pixels that are clearly red (the clip), on both canvases.
+  const programLit = () => page.evaluate(() => {
+    let red = 0; let n = 0;
+    for (const c of Object.values(window.__app.compositor.canvases)) {
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      for (let i = 0; i < d.length; i += 4 * 997) { n++; if (d[i] > 180 && d[i + 1] < 60 && d[i + 2] < 60) red++; }
+    }
+    return Math.round((red / n) * 100);
+  });
+  // A solid red clip with a tone, so the program change is unmistakable.
+  const redClip = path.join(outDir, 'red-clip.webm');
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=red:s=640x360:d=4:r=25', '-f', 'lavfi', '-i', 'sine=f=660:d=4', '-shortest', '-c:v', 'libvpx', '-b:v', '300k', '-c:a', 'libopus', redClip]);
+  await frame.evaluate(({ clip, mediaBase }) => {
+    globalThis.__cuelineMediaUrl = (p) => `${mediaBase}?p=${encodeURIComponent(p)}`;
+    const { S, padHost } = window.__cueline;
+    const pad = S.show.soundPad.banks[0].pads[0];
+    Object.assign(pad, { file: clip, fadeOut: 0, output: '' });
+    padHost.loadAll();
+  }, { clip: redClip, mediaBase: `${otherBase}/cors` });
+  await page.waitForTimeout(1200);
+  const before = await programLit();
+  await frame.evaluate(() => { const { S, padHost } = window.__cueline; padHost.press(S.show.soundPad.banks[0].pads[0].id); });
+  await page.waitForTimeout(1200);
+  const during = await page.evaluate(() => { const t = window.__app.showHost.programTakes() || []; return { takes: t.length, ready: t[0] && t[0].el.readyState }; });
+  during.padMeter = await frame.evaluate(() => window.__cueline.padAudio.meter());
+  const lit = await programLit();
+  await page.screenshot({ path: path.join(outDir, '2b-video-pad-on-program.png') });
+  check('video pad takes the program feed, its sound on the pad bus', during.padMeter > -40 && during.takes === 1 && during.ready >= 2 && lit > before + 40, JSON.stringify({ ...during, redBefore: before, redDuring: lit }));
+  await frame.evaluate(() => { const { S, padHost } = window.__cueline; padHost.stopPad(S.show.soundPad.banks[0].pads[0].id); });
+  await page.waitForTimeout(400);
+  const after = await page.evaluate(() => (window.__app.showHost.programTakes() || []).length);
+  const back = await programLit();
+  check('stopping the video pad cuts back to the scene', after === 0 && Math.abs(back - before) <= 3, JSON.stringify({ takes: after, redAfter: back }));
+
   // GO 4: broadcast cue goes live on every canvas; the stream must carry the cue's tone.
   // Mute everything except the show so the level measured in the stream can only be the cue.
   await page.evaluate(() => {
@@ -351,7 +433,7 @@ function check(name, cond, detail = '') {
   await phoneCtx.close();
   await browser.close();
   phones.stop();
-  server.close();
+  server.close(); other.close();
 
   // The stream outputs: right size, H.264 + AAC, and the cue's 440 Hz tone is audible in them.
   const probe = (f) => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_name,width,height:format=duration', '-of', 'json', f]).toString());

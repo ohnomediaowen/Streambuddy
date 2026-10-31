@@ -2,7 +2,7 @@
 import { dbToGain, VIDEO_EXT } from './model.js';
 import { parseAiff, looksLikeAiff } from './aiff.js';
 import { FxChain } from './fx.js';
-import { mediaUrl } from './video.js';
+import { corsMediaUrl as mediaUrl } from './video.js';
 import { peaksFromChannels, peaksFromSummary } from './waveform.js';
 
 const STREAMABLE = /\.(wav|wave|mp3|m4a|aac|flac|ogg|oga|opus)$/i;
