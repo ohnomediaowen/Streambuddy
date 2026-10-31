@@ -1,5 +1,5 @@
 // Web Audio backend: decodes files into buffers and plays them as voices.
-import { dbToGain } from './model.js';
+import { dbToGain, VIDEO_EXT } from './model.js';
 import { parseAiff, looksLikeAiff } from './aiff.js';
 import { FxChain } from './fx.js';
 import { mediaUrl } from './video.js';
@@ -106,6 +106,8 @@ export class AudioBackend {
 
   fileError(cue) { return this.entry(cue)?.error || null; }
 
+  isVideo(cue) { return !!this.entry(cue)?.video; }
+
   ensureLoaded(cue) {
     const p = this.pathFor(cue);
     if (!p) return Promise.reject(new Error('No audio file chosen.'));
@@ -121,6 +123,14 @@ export class AudioBackend {
       try {
         const size = this.api.fileSize ? await this.api.fileSize(p) : 0;
         if (size < 0) throw new Error('ENOENT: no such file');
+        // Video clips (sound pad) always play from disk: the picture goes to the stream, the sound
+        // through this bus.
+        if (VIDEO_EXT.test(p)) {
+          e.video = true;
+          await this.probeStream(p, e, size);
+          e.state = 'ready';
+          return null;
+        }
         if (this.streamBytes > 0 && size > this.streamBytes && STREAMABLE.test(p)) {
           await this.probeStream(p, e, size);
           e.state = 'ready';
@@ -155,31 +165,39 @@ export class AudioBackend {
   // then thrown away, so memory use stays low.
   probeStream(p, e, size) {
     return new Promise((resolve, reject) => {
-      const el = new Audio();
+      const el = e.video ? document.createElement('video') : new Audio();
       el.preload = 'metadata';
       el.crossOrigin = 'anonymous';
       el.addEventListener('loadedmetadata', () => {
         e.stream = true;
         e.duration = Number.isFinite(el.duration) ? el.duration : 0;
+        if (e.video) e.frame = { width: el.videoWidth, height: el.videoHeight };
         e.url = mediaUrl(p);
         el.removeAttribute('src');
         el.load();
         resolve();
-        if (this.streamPeaks !== false && size < 400 * 1024 * 1024) {
-          this.api.readBinary(p)
-            .then((bytes) => this.ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)))
-            .then((buf) => {
-              // 1 ms detail is kept for zooming; the audio itself is not.
-              e.peaks = computePeaks(buf, Math.min(2000000, Math.max(1000, Math.ceil(buf.duration * 1000))));
-              e.info = { channels: buf.numberOfChannels, sampleRate: buf.sampleRate };
-              this.emit();
-            })
-            .catch(() => {});
-        }
+        e.size = size;
+        // Video clips get their waveform only when someone opens it, so a bank of clips doesn't
+        // read every file in full when a show opens.
+        if (!e.video) this.decodePeaks(p, e);
       }, { once: true });
-      el.addEventListener('error', () => reject(new Error('Unable to decode: unsupported or damaged audio file')), { once: true });
+      el.addEventListener('error', () => reject(new Error(e.video ? 'Unable to decode: unsupported or damaged video file' : 'Unable to decode: unsupported or damaged audio file')), { once: true });
       el.src = mediaUrl(p);
     });
+  }
+
+  decodePeaks(p, e) {
+    if (e.peaksLoading || e.peaks || this.streamPeaks === false || !(e.size < 400 * 1024 * 1024)) return;
+    e.peaksLoading = true;
+    this.api.readBinary(p)
+      .then((bytes) => this.ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)))
+      .then((buf) => {
+        // 1 ms detail is kept for zooming; the audio itself is not.
+        e.peaks = computePeaks(buf, Math.min(2000000, Math.max(1000, Math.ceil(buf.duration * 1000))));
+        e.info = { channels: buf.numberOfChannels, sampleRate: buf.sampleRate };
+        this.emit();
+      })
+      .catch(() => {});
   }
 
   // Min/max peaks per bucket for drawing a waveform.
@@ -193,7 +211,7 @@ export class AudioBackend {
     const n = Math.max(1, Math.min(8192, Math.round(buckets)));
     let out;
     if (e.stream) {
-      if (!e.peaks) return null;
+      if (!e.peaks) { if (e.video) this.decodePeaks(this.pathFor(cue), e); return null; }
       out = peaksFromSummary(e.peaks, a, b, n);
     } else {
       const chans = [];
@@ -227,7 +245,7 @@ export class AudioBackend {
     if (e?.state !== 'ready') return null;
     const dest = destination || this.outputNode(cue.output || '');
     const v = e.stream
-      ? new StreamVoice(this, e.url, segment, loops, volumeDb, cue.pan || 0, dest, cue.fx)
+      ? new StreamVoice(this, e.url, segment, loops, volumeDb, cue.pan || 0, dest, cue.fx, !!e.video)
       : new Voice(this, e.buffer, segment, loops, volumeDb, cue.pan || 0, dest, cue.fx);
     v.start(offset);
     this.voices.add(v);
@@ -516,11 +534,14 @@ class Voice {
   }
 }
 
-// A voice that plays a long file straight from disk through an <audio> element.
+// A voice that plays a long file straight from disk through an <audio> element, or a video clip
+// through a <video> element (its sound comes here; the studio draws its picture).
 class StreamVoice extends Voice {
-  constructor(backend, url, segment, loops, volumeDb, pan, destination, fx) {
+  constructor(backend, url, segment, loops, volumeDb, pan, destination, fx, video = false) {
     super(backend, null, segment, loops, volumeDb, pan, destination, fx);
-    this.el = new Audio();
+    this.video = video;
+    this.el = video ? document.createElement('video') : new Audio();
+    if (video) this.el.playsInline = true;
     this.el.crossOrigin = 'anonymous';
     this.el.preload = 'auto';
     this.el.src = url;

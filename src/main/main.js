@@ -19,7 +19,9 @@ const isMac = process.platform === 'darwin';
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'sb', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
-  { scheme: 'media', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+  // corsEnabled: playlist tracks and studio video load media:// with crossOrigin='anonymous' (needed to
+  // route them through Web Audio). Without it Chromium blocks those loads and every track shows Error.
+  { scheme: 'media', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
 ]);
 
 // Cues must be able to start sound without a click first, and keep exact timing in the background.

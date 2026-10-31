@@ -4,9 +4,9 @@ import * as M from './model.js';
 import { PadPlayer } from './pad-player.js';
 import { midiMatches } from './midi.js';
 
-export function createPadHost({ api, padAudio, getShow, mutate, isLocked, keyOwner, onPress, onTransport = () => {}, onChange, outputInfo = () => ({ channels: 2, start: 0 }) }) {
+export function createPadHost({ api, padAudio, getShow, mutate, isLocked, keyOwner, onPress, onTransport = () => {}, onChange, outputInfo = () => ({ channels: 2, start: 0 }), onVideo = null }) {
   const sp = () => getShow().soundPad;
-  const player = new PadPlayer({ audio: padAudio, clock: padAudio.clock, getSoundPad: sp });
+  const player = new PadPlayer({ audio: padAudio, clock: padAudio.clock, getSoundPad: sp, onVideo });
   let open = false;
   let learning = null;
   let lastStatusKey = '';
@@ -88,7 +88,7 @@ export function createPadHost({ api, padAudio, getShow, mutate, isLocked, keyOwn
         let tries = 0;
         const reply = () => {
           const pk = padAudio.peaksRange(cue, msg.t0, msg.t1, msg.buckets);
-          if (!pk) { if (++tries < 40) setTimeout(reply, 250); return; } // streamed files: peaks follow shortly
+          if (!pk) { if (++tries < 120) setTimeout(reply, 250); return; } // streamed files and video clips: peaks follow shortly
           tell({ type: 'peaksRange', padId: pad.id, file: pad.file, kind: msg.kind, ...pk });
         };
         padAudio.ensureLoaded(cue).then(reply).catch(() => {});

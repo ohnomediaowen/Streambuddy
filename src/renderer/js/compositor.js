@@ -5,8 +5,9 @@ export const CANVAS_KEYS = ['horizontal', 'vertical'];
 export const T_KEY = { horizontal: 'h', vertical: 'v' };
 
 export class Compositor {
-  constructor({ getCollection, getSettings, runtimes, markDirty }) {
+  constructor({ getCollection, getSettings, runtimes, markDirty, getTakes = () => null }) {
     this.getCollection = getCollection;
+    this.getTakes = getTakes;
     this.getSettings = getSettings;
     this.runtimes = runtimes;
     this.markDirty = markDirty;
@@ -120,6 +121,7 @@ export class Compositor {
       p = Math.min(1, (performance.now() - this.transStart) / dur);
       if (p >= 1) this.prevSceneId = null;
     }
+    const takes = this.getTakes();
     for (const k of CANVAS_KEYS) {
       const g = this.ctx2d[k];
       const { width, height } = this.canvases[k];
@@ -134,8 +136,25 @@ export class Compositor {
       } else {
         this.drawScene(g, col.currentSceneId, k, 0);
       }
+      if (takes && takes.length) this.drawTakes(g, takes, width, height);
     }
     if (this.onFrame) this.onFrame();
+  }
+
+  // Video pad clips own the program while they play: full frame, letterboxed on black, over the
+  // scene (which keeps running underneath, so stopping the clip cuts straight back to it).
+  drawTakes(g, takes, width, height) {
+    for (const { el, alpha } of takes) {
+      const w = el.videoWidth, hgt = el.videoHeight;
+      if (!w || !hgt || el.readyState < 2) continue;
+      const s = Math.min(width / w, height / hgt);
+      const dw = w * s, dh = hgt * s;
+      g.globalAlpha = Math.max(0, Math.min(1, alpha));
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, width, height);
+      try { g.drawImage(el, (width - dw) / 2, (height - dh) / 2, dw, dh); } catch (e) { /* frame not ready */ }
+    }
+    g.globalAlpha = 1;
   }
 
   drawScene(g, sceneId, key, depth) {

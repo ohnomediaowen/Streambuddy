@@ -57,6 +57,9 @@ export class ShowHost {
 
   streams() { const s = this.show; return s ? s.streams() : null; }
 
+  // Video pad clips that are on the program feed right now: [{ el, alpha }].
+  programTakes() { const s = this.show; try { return s && s.programTakes ? s.programTakes() : null; } catch (e) { return null; } }
+
   onMenu(cmd, arg) {
     const showTab = this.app.tab === 'show';
     if (!showTab && NATIVE_EDIT.has(cmd)) {

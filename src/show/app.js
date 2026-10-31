@@ -8,6 +8,7 @@ import { prefs, setPref, onPrefChange } from './prefs.js';
 import { openSettings } from './settings.js';
 import { comboFromEvent, keyName, prettyKey, normalizeKeymap, DEFAULT_KEYMAP, KEY_ACTIONS } from './keys.js';
 import { createPadHost } from './padhost.js';
+import { ProgramTakes } from './program-take.js';
 import { createPlaylistHost } from './playlisthost.js';
 import { renderFxEditor } from './fx-ui.js';
 import { WaveView, formatWaveTime, fadeInGain, fadeOutGain } from './waveform.js';
@@ -1739,8 +1740,14 @@ engine.on((kind) => {
 
 // ---------- sound pad ----------
 
+// Video pads take the studio's program feed while they play (see program-take.js).
+const programTakes = new ProgramTakes();
 const padHost = createPadHost({
   api,
+  onVideo: (event, info) => {
+    if (event === 'start' && !studio()) flash('Video pads go to the program feed of the Cue Stream studio');
+    programTakes.handle(event, info);
+  },
   padAudio,
   getShow: () => S.show,
   mutate,
@@ -3723,6 +3730,7 @@ async function init() {
   // Let the studio hear and run this show.
   window.cueStreamShow = {
     streams: () => ({ cues: audio.tapStream, pad: padAudio.tapStream, playlist: plAudio.tapStream }),
+    programTakes: () => programTakes.frames(),
     action: (a) => onRemoteAction(a),
     menu: (cmd, arg) => onMenu(cmd, arg),
     settings: (tab) => openSettings(settingsContext(), tab),
