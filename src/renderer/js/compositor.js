@@ -191,23 +191,43 @@ export class Compositor {
     if (this.onFrame) this.onFrame();
   }
 
+  // Each side of a transition is drawn over black into its own buffer first, so scenes with
+  // empty areas don't show through each other: a fade is a true crossfade, a wipe reveals the
+  // whole new scene.
+  sceneBuffer(slot, key, sceneId, width, height) {
+    if (!this.transBufs) this.transBufs = {};
+    const id = `${slot}:${key}`;
+    let c = this.transBufs[id];
+    if (!c) { c = document.createElement('canvas'); this.transBufs[id] = c; }
+    if (c.width !== width || c.height !== height) { c.width = width; c.height = height; }
+    const g = c.getContext('2d', { alpha: false });
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1;
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, width, height);
+    this.drawScene(g, sceneId, key, 0);
+    return c;
+  }
+
   drawTransition(g, tr, p, key, width, height) {
     const ease = p * p * (3 - 2 * p);
     switch (tr.type) {
       case 'fade_color':
         // Out to black over the first half, in from black over the second.
-        if (p < 0.5) { g.globalAlpha = 1 - p * 2; this.drawScene(g, tr.from, key, 0); }
-        else { g.globalAlpha = p * 2 - 1; this.drawScene(g, tr.to, key, 0); }
+        if (p < 0.5) { g.globalAlpha = 1 - p * 2; g.drawImage(this.sceneBuffer('a', key, tr.from, width, height), 0, 0); }
+        else { g.globalAlpha = p * 2 - 1; g.drawImage(this.sceneBuffer('b', key, tr.to, width, height), 0, 0); }
         g.globalAlpha = 1;
         break;
       case 'slide':
-        g.save(); g.translate(-ease * width, 0); this.drawScene(g, tr.from, key, 0); g.restore();
-        g.save(); g.translate((1 - ease) * width, 0); this.drawScene(g, tr.to, key, 0); g.restore();
+        g.drawImage(this.sceneBuffer('a', key, tr.from, width, height), -ease * width, 0);
+        g.drawImage(this.sceneBuffer('b', key, tr.to, width, height), (1 - ease) * width, 0);
         break;
-      case 'wipe':
-        this.drawScene(g, tr.from, key, 0);
-        g.save(); g.beginPath(); g.rect(0, 0, ease * width, height); g.clip(); this.drawScene(g, tr.to, key, 0); g.restore();
+      case 'wipe': {
+        g.drawImage(this.sceneBuffer('a', key, tr.from, width, height), 0, 0);
+        const w = Math.round(ease * width);
+        if (w > 0) g.drawImage(this.sceneBuffer('b', key, tr.to, width, height), 0, 0, w, height, 0, 0, w, height);
         break;
+      }
       case 'stinger': {
         const st = tr.stinger;
         const el = st && st.el;
@@ -223,9 +243,9 @@ export class Compositor {
       }
       case 'fade':
       default:
-        this.drawScene(g, tr.from, key, 0);
+        g.drawImage(this.sceneBuffer('a', key, tr.from, width, height), 0, 0);
         g.globalAlpha = p;
-        this.drawScene(g, tr.to, key, 0);
+        g.drawImage(this.sceneBuffer('b', key, tr.to, width, height), 0, 0);
         g.globalAlpha = 1;
     }
   }
