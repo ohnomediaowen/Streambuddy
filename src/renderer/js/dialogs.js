@@ -68,6 +68,65 @@ export function promptDialog(title, value = '', { okLabel = 'Save', label = 'Nam
   });
 }
 
+// "Ctrl+Shift+F1" style name for a key press, or '' for a lone modifier. Plain keys that
+// already do something in the studio (Space, Enter, arrows, Delete, Escape, Tab) are left alone.
+export function keyCombo(e) {
+  const k = e.key;
+  if (!k || ['Control', 'Shift', 'Alt', 'Meta', 'AltGraph', 'CapsLock'].includes(k)) return '';
+  const name = k === ' ' ? 'Space' : k.length === 1 ? k.toUpperCase() : k;
+  const mods = [e.ctrlKey && 'Ctrl', e.metaKey && 'Cmd', e.altKey && 'Alt', e.shiftKey && 'Shift'].filter(Boolean);
+  const reserved = ['Space', 'Enter', 'Escape', 'Tab', 'Delete', 'Backspace', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
+  if (!mods.length && reserved.includes(name)) return '';
+  return [...mods, name].join('+');
+}
+
+// Asks for a key combination. Resolves to the combo, '' to clear it, or null when cancelled.
+export function hotkeyDialog(title, current = '') {
+  return new Promise((resolve) => {
+    let combo = current;
+    const shown = h('div', { class: 'hotkey-box', tabIndex: 0 }, current || 'Press a key…');
+    const onKey = (e) => {
+      if (e.key === 'Escape' || e.key === 'Enter') return; // the dialog's own keys
+      e.preventDefault(); e.stopPropagation();
+      const c = keyCombo(e);
+      if (c) { combo = c; shown.textContent = c; }
+    };
+    const { box } = modal({
+      title,
+      body: h('div', null, h('p', { class: 'muted' }, 'Press the key or combination for this scene (for example F1 or Ctrl+1). Works while Cue Stream is focused, in the Studio tab.'), shown),
+      actions: [
+        { label: 'Clear', danger: true, onClick: (c) => c('') },
+        { label: 'Cancel', onClick: (c) => c(null) },
+        { label: 'Save', primary: true, onClick: (c) => c(combo) },
+      ],
+      onClose: (r) => { document.removeEventListener('keydown', onKey, true); resolve(r === undefined ? null : r); },
+    });
+    document.addEventListener('keydown', onKey, true);
+    setTimeout(() => shown.focus(), 40);
+    void box;
+  });
+}
+
+// Stinger transition: a video over the switch, with the scenes changing at its transition point.
+export function stingerDialog(current) {
+  return new Promise((resolve) => {
+    const s = { file: current.file || '', point: current.point ?? 500 };
+    const path = h('input', { type: 'text', value: s.file, readOnly: true, placeholder: 'No video chosen' });
+    modal({
+      title: 'Stinger transition',
+      body: h('div', { class: 'form' },
+        h('p', { class: 'muted' }, 'A short video (with or without transparency, e.g. a WebM with alpha) plays over the switch. Its sound goes out on the stream.'),
+        field('Video', h('div', { class: 'row' }, path, h('button', { class: 'btn', type: 'button', onClick: async () => { const f = await window.api.openFile('media'); if (f) { s.file = f; path.value = f; } } }, 'Browse…'))),
+        field('Transition point (ms)', num(s.point, (v) => { s.point = Math.max(0, v || 0); }, { min: 0, max: 20000, step: 10 }), 'When the scenes change, counted from the start of the video. Usually when the stinger covers the whole frame.')),
+      actions: [
+        { label: 'Cancel', onClick: (c) => c(null) },
+        { label: 'Save', primary: true, onClick: (c) => c({ ...s }) },
+      ],
+      onClose: (r) => resolve(r || null),
+    });
+  });
+}
+
 // ---------- form helpers ----------
 export function field(label, control, hint) {
   return h('label', { class: 'field' }, h('span', { class: 'field-label' }, label), control, hint ? h('span', { class: 'field-hint' }, hint) : null);
@@ -465,8 +524,9 @@ export function settingsDialog(app, tab = 'destinations') {
           live ? h('div', { class: 'notice' }, 'Stop streaming and recording to change video settings.') : null,
           canvasForm('horizontal', 'Horizontal canvas'),
           canvasForm('vertical', 'Vertical canvas'),
-          field('Scene transition', select([['fade', 'Fade'], ['cut', 'Cut']], s.transition.type, (v) => { s.transition.type = v; })),
-          field('Transition duration (ms)', num(s.transition.duration, (v) => { s.transition.duration = v; }, { min: 50, max: 3000, step: 50 })));
+          field('Scene transition', select([['cut', 'Cut'], ['fade', 'Fade'], ['fade_color', 'Fade to black'], ['slide', 'Slide'], ['wipe', 'Wipe'], ['stinger', 'Stinger']], s.transition.type, (v) => { s.transition.type = v; }), 'Also in the Controls panel. Stingers are set up there.'),
+          field('Transition duration (ms)', num(s.transition.duration, (v) => { s.transition.duration = v; }, { min: 50, max: 10000, step: 50 })),
+          check('Studio mode: after a transition, put the old program scene back in preview', s.swapAfterTransition !== false, (v) => { s.swapAfterTransition = v; }));
       case 'output': {
         const encs = [['auto', `Automatic (${(app.encoders[0] || { label: 'x264' }).label})`], ...app.encoders.map((e) => [e.id, e.label])];
         return h('div', { class: 'form' },
