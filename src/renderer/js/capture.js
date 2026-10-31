@@ -13,8 +13,10 @@ function pickMime() {
 }
 
 export class CaptureController {
-  constructor({ key, canvas, audio, getSettings, onState }) {
+  constructor({ key, canvas, audio, getSettings, onState, onComposited = null }) {
     this.key = key;
+    this.onComposited = onComposited;
+    this.offFrame = null;
     this.canvas = canvas;
     this.audio = audio;
     this.getSettings = getSettings;
@@ -36,8 +38,17 @@ export class CaptureController {
       const { sessionId, cfg } = await window.api.out.open(this.key);
       this.sessionId = sessionId;
       this.cfg = cfg;
-      const fps = this.getSettings().canvases[this.key].fps || 30;
-      this.stream = this.canvas.captureStream(fps);
+      // One stream frame per composited frame (requestFrame below), rather than the capture
+      // sampling the canvas on its own clock, which beat against the compositor and dropped or
+      // doubled frames.
+      this.stream = this.canvas.captureStream(0);
+      const vt = this.stream.getVideoTracks()[0];
+      if (this.onComposited && vt && typeof vt.requestFrame === 'function') {
+        this.offFrame = this.onComposited(() => { if (vt.readyState === 'live') vt.requestFrame(); });
+      } else {
+        for (const t of this.stream.getVideoTracks()) t.stop();
+        this.stream = this.canvas.captureStream(this.getSettings().canvases[this.key].fps || 30);
+      }
       const at = this.audio.track;
       if (at) this.stream.addTrack(at);
       const mimeType = pickMime();
@@ -66,6 +77,7 @@ export class CaptureController {
       await new Promise((resolve) => { rec.onstop = resolve; try { rec.stop(); } catch (e) { resolve(); } });
     }
     await this.queue;
+    if (this.offFrame) { this.offFrame(); this.offFrame = null; }
     if (this.stream) for (const t of this.stream.getVideoTracks()) t.stop();
     this.stream = null;
     const had = this.sessionId;
@@ -106,6 +118,7 @@ export class CaptureController {
     this.sessionId = null;
     const rec = this.recorder; this.recorder = null;
     if (rec && rec.state !== 'inactive') try { rec.stop(); } catch (err) { /* ignore */ }
+    if (this.offFrame) { this.offFrame(); this.offFrame = null; }
     if (this.stream) for (const t of this.stream.getVideoTracks()) t.stop();
     if (!(this.want.stream || this.want.record) || this.restarts >= 5) { this.onState(); return false; }
     this.restarts++;

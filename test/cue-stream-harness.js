@@ -339,6 +339,44 @@ function check(name, cond, detail = '') {
   const back = await programLit();
   check('stopping the video pad cuts back to the scene', after === 0 && Math.abs(back - before) <= 3, JSON.stringify({ takes: after, redAfter: back }));
 
+  // ---- moving things that sit under other layers ----
+  const layerInfo = () => page.evaluate(() => {
+    const app = window.__app;
+    const sc = app.collection.scenes.find((x) => x.id === app.collection.currentSceneId);
+    const names = (it) => app.collection.sources[it.sourceId].name;
+    const sel = app.selectedItem();
+    return { sel: sel ? names(sel) : null, items: sc.items.map((it) => ({ name: names(it), x: Math.round(it.h.x), y: Math.round(it.h.y), locked: !!it.locked })) };
+  });
+  const box = await page.locator('.monitor[data-key="horizontal"] canvas.overlay').boundingBox();
+  // Gameplay (a nested scene) sits under the full-frame Show video. Where is it on screen?
+  const cam = await page.evaluate(() => {
+    const app = window.__app;
+    const sc = app.collection.scenes.find((x) => x.id === app.collection.currentSceneId);
+    const it = sc.items.find((i) => app.collection.sources[i.sourceId].name === 'Gameplay');
+    const W = app.compositor.canvases.horizontal.width;
+    return { id: it.id, cx: (it.h.x + it.h.w / 2) / W, cy: (it.h.y + it.h.h / 2) / app.compositor.canvases.horizontal.height };
+  });
+  const at = { x: box.x + box.width * cam.cx, y: box.y + box.height * cam.cy };
+  await page.mouse.click(at.x, at.y);
+  const top = (await layerInfo()).sel;
+  await page.keyboard.down('Alt'); await page.mouse.click(at.x, at.y); await page.keyboard.up('Alt');
+  const below = (await layerInfo()).sel;
+  check('Alt-click picks the next layer down', top === 'Show video' && below === 'Gameplay', `${top} → ${below}`);
+  const camBefore = (await layerInfo()).items.find((i) => i.name === 'Gameplay');
+  await page.mouse.move(at.x, at.y); await page.mouse.down(); await page.mouse.move(at.x + 40, at.y + 25, { steps: 6 }); await page.mouse.up();
+  const camAfter = (await layerInfo()).items.find((i) => i.name === 'Gameplay');
+  check('the selected item drags even under a full-frame layer', camAfter.x > camBefore.x + 20 && camAfter.y > camBefore.y + 10, `${camBefore.x},${camBefore.y} → ${camAfter.x},${camAfter.y}`);
+  // Lock the top layer: plain clicks now go through it.
+  await page.evaluate(() => { const app = window.__app; const sc = app.collection.scenes.find((x) => x.id === app.collection.currentSceneId); for (const it of sc.items) if (app.collection.sources[it.sourceId].name === 'Show video') it.locked = true; app.select(null); app.commit(); });
+  await page.mouse.click(at.x + 40, at.y + 25);
+  const through = (await layerInfo()).sel;
+  check('clicks go through a locked layer', through === 'Gameplay', through);
+  await page.mouse.click(at.x + 40, at.y + 25, { button: 'right' });
+  const menu = await page.$$eval('.ctx-menu button', (bs) => bs.map((b) => b.textContent).filter((t) => /Select /.test(t)));
+  check('right-click lists every layer under the pointer', menu.length >= 2, menu.join(' | '));
+  await page.keyboard.press('Escape'); await page.evaluate(() => document.querySelectorAll('.ctx-menu').forEach((m) => m.remove()));
+  await page.evaluate(() => { const app = window.__app; const sc = app.collection.scenes.find((x) => x.id === app.collection.currentSceneId); for (const it of sc.items) it.locked = false; app.commit(); });
+
   // GO 4: broadcast cue goes live on every canvas; the stream must carry the cue's tone.
   // Mute everything except the show so the level measured in the stream can only be the cue.
   await page.evaluate(() => {

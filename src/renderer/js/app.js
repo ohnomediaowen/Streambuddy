@@ -54,7 +54,7 @@ class App {
     this.captures = {};
     this.editors = {};
     for (const k of CANVAS_KEYS) {
-      this.captures[k] = new CaptureController({ key: k, canvas: this.compositor.canvases[k], audio: this.audio, getSettings: () => this.settings, onState: () => this.renderMonitors() });
+      this.captures[k] = new CaptureController({ key: k, canvas: this.compositor.canvases[k], audio: this.audio, getSettings: () => this.settings, onState: () => this.renderMonitors(), onComposited: (fn) => this.compositor.onComposited(fn) });
       this.editors[k] = new PreviewEditor({ key: k, host: $(`.monitor[data-key="${k}"] .monitor-body`), program: this.compositor.canvases[k], app: this });
     }
     this.compositor.onFrame = () => { for (const k of CANVAS_KEYS) if (this.editors[k].drag) this.editors[k].draw(); };
@@ -473,11 +473,20 @@ class App {
     this.commit();
   }
 
-  itemContextMenu(item, x, y, key) {
+  itemContextMenu(item, x, y, key, layers = null) {
     key = key || this.activeCanvas;
     const src = this.collection.sources[item.sourceId];
     const isVisual = SOURCE_TYPES[src.type] && SOURCE_TYPES[src.type].video;
+    // Layers under the pointer (top first), so a buried item can be selected and then dragged.
+    const pick = layers ? [
+      ...layers.map((it) => {
+        const s = this.collection.sources[it.sourceId];
+        return { label: `${it.id === item.id ? '✓ ' : '\u2003'}Select ${s ? s.name : 'item'}${it.locked ? ' (locked)' : ''}`, action: () => this.select(it.id) };
+      }),
+      '-',
+    ] : [];
     contextMenu(x, y, [
+      ...pick,
       { label: src.type === 'scene' ? 'Open scene' : 'Properties…', action: () => this.openItemProperties(item) },
       { label: 'Rename…', action: async () => { const n = await promptDialog('Rename source', src.name); if (n) { src.name = n; this.commit(); } } },
       '-',
