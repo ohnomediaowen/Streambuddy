@@ -1,0 +1,80 @@
+name: Native app (C++)
+
+# Builds the C++ edition of Cue Stream (native/) on Windows and macOS, runs its tests and keeps
+# the app as a build artifact. The Electron app's installers are built by release.yml.
+on:
+  push:
+    paths: ['native/**', '.github/workflows/native.yml']
+  pull_request:
+    paths: ['native/**', '.github/workflows/native.yml']
+  workflow_dispatch:
+
+jobs:
+  core:
+    name: Core tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S native -B build -G Ninja -DCS_BUILD_APP=OFF -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  app:
+    name: App (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows
+          - os: macos-latest
+            name: mac
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.9.*'
+          cache: true
+      - name: Configure
+        run: cmake -S native -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+      - name: Build
+        shell: bash
+        run: |
+          set -o pipefail
+          cmake --build build --config Release --parallel 2>&1 | tee build.log
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Package
+        shell: bash
+        run: |
+          set -o pipefail
+          cmake --install build --config Release --prefix "$PWD/dist/Cue Stream" 2>&1 | tee package.log
+          cd dist
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            mv "Cue Stream/bin" "Cue Stream-bin" && rm -rf "Cue Stream" && mv "Cue Stream-bin" "Cue Stream"
+            7z a -tzip ../cue-stream-native-windows.zip "Cue Stream"
+          else
+            mv "Cue Stream/CueStream.app" "Cue Stream/Cue Stream.app"
+            ditto -c -k --keepParent "Cue Stream/Cue Stream.app" ../cue-stream-native-mac.zip
+          fi
+      - name: Report errors
+        if: failure()
+        shell: bash
+        run: |
+          # Surface the first compiler/packaging errors as annotations (readable from the API).
+          for f in build.log package.log; do
+            [ -f "$f" ] || continue
+            grep -E "error:|Error:|ERROR|ndefined|ld: |symbol|referenced from|Unparsed|message" "$f" | grep -v "Werror" | head -9 | while IFS= read -r line; do
+              echo "::error title=$f::${line:0:900}"
+            done
+            tail -5 "$f" | while IFS= read -r line; do echo "::warning title=$f tail::${line:0:900}"; done
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cue-stream-native-${{ matrix.name }}
+          path: cue-stream-native-*.zip
+          if-no-files-found: error
