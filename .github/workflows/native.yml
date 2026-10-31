@@ -1,0 +1,62 @@
+name: Native app (C++)
+
+# Builds the C++ edition of Cue Stream (native/) on Windows and macOS, runs its tests and keeps
+# the app as a build artifact. The Electron app's installers are built by release.yml.
+on:
+  push:
+    paths: ['native/**', '.github/workflows/native.yml']
+  pull_request:
+    paths: ['native/**', '.github/workflows/native.yml']
+  workflow_dispatch:
+
+jobs:
+  core:
+    name: Core tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S native -B build -G Ninja -DCS_BUILD_APP=OFF -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  app:
+    name: App (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows
+          - os: macos-latest
+            name: mac
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.*'
+          cache: true
+      - name: Configure
+        run: cmake -S native -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Package
+        shell: bash
+        run: |
+          cmake --install build --config Release --prefix "$PWD/dist/Cue Stream"
+          cd dist
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            7z a -tzip ../cue-stream-native-windows.zip "Cue Stream"
+          else
+            ditto -c -k --keepParent "Cue Stream/Cue Stream.app" ../cue-stream-native-mac.zip
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cue-stream-native-${{ matrix.name }}
+          path: cue-stream-native-*.zip
+          if-no-files-found: error

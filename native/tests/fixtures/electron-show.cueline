@@ -1,0 +1,4193 @@
+{
+  "format": "cueline-show",
+  "version": 1,
+  "settings": {
+    "goMode": "standby"
+  },
+  "cueLists": [
+    {
+      "id": "cmvw6r2mo11g6a7z",
+      "name": "Main Cue List",
+      "cues": [
+        {
+          "id": "cmvw6r2mt1zs1rctb",
+          "type": "audio",
+          "number": "1",
+          "name": "Walk-in",
+          "notes": "",
+          "color": "none",
+          "preWait": 0,
+          "postWait": 0,
+          "continueMode": "none",
+          "armed": true,
+          "hotkey": "",
+          "file": "C:/Show/Music/walkin.mp3",
+          "fileRelative": "",
+          "startTime": 0,
+          "endTime": 0,
+          "loops": 0,
+          "volume": -3,
+          "pan": 0,
+          "output": "p:2",
+          "fadeIn": 2,
+          "fadeInCurve": "scurve",
+          "fadeOut": 0,
+          "fadeOutCurve": "scurve",
+          "fx": {
+            "enabled": true,
+            "hpf": {
+              "on": false,
+              "freq": 80
+            },
+            "low": {
+              "on": true,
+              "freq": 120,
+              "gain": 0
+            },
+            "mid1": {
+              "on": true,
+              "freq": 500,
+              "gain": 3,
+              "q": 1
+            },
+            "mid2": {
+              "on": true,
+              "freq": 2500,
+              "gain": 0,
+              "q": 1
+            },
+            "high": {
+              "on": true,
+              "freq": 8000,
+              "gain": 0
+            },
+            "comp": {
+              "on": false,
+              "threshold": -24,
+              "ratio": 3,
+              "attack": 0.01,
+              "release": 0.25,
+              "knee": 6,
+              "makeup": 0
+            },
+            "limit": {
+              "on": false,
+              "ceiling": -1
+            }
+          }
+        },
+        {
+          "id": "cmvw6r2mu20uh31x5",
+          "type": "video",
+          "number": "2",
+          "name": "",
+          "notes": "",
+          "color": "none",
+          "preWait": 0,
+          "postWait": 0,
+          "continueMode": "none",
+          "armed": true,
+          "hotkey": "",
+          "file": "C:/Show/Video/intro.mp4",
+          "fileRelative": "",
+          "startTime": 0,
+          "endTime": 0,
+          "loops": 1,
+          "volume": 0,
+          "mute": false,
+          "fit": "contain",
+          "opacity": 1,
+          "fadeIn": 1,
+          "fadeOut": 0,
+          "layer": 2
+        },
+        {
+          "id": "cmvw6r2mu21x6uzco",
+          "type": "fade",
+          "number": "3",
+          "name": "",
+          "notes": "",
+          "color": "none",
+          "preWait": 0,
+          "postWait": 0,
+          "continueMode": "none",
+          "armed": true,
+          "hotkey": "",
+          "target": "cmvw6r2mt1zs1rctb",
+          "duration": 4,
+          "curve": "scurve",
+          "stopTargetWhenDone": true,
+          "fadeVolume": true,
+          "volume": -60,
+          "fadeOpacity": false,
+          "opacity": 0
+        },
+        {
+          "id": "cmvw6r2mu242m0bd4",
+          "type": "group",
+          "number": "4",
+          "name": "",
+          "notes": "",
+          "color": "none",
+          "preWait": 0,
+          "postWait": 0,
+          "continueMode": "none",
+          "armed": true,
+          "hotkey": "",
+          "mode": "sequence",
+          "children": [
+            {
+              "id": "cmvw6r2mu22livd6q",
+              "type": "wait",
+              "number": "",
+              "name": "",
+              "notes": "",
+              "color": "none",
+              "preWait": 0,
+              "postWait": 0,
+              "continueMode": "auto-follow",
+              "armed": true,
+              "hotkey": "",
+              "duration": 2
+            },
+            {
+              "id": "cmvw6r2mu237ihq8i",
+              "type": "memo",
+              "number": "",
+              "name": "",
+              "notes": "Cue the host",
+              "color": "none",
+              "preWait": 0,
+              "postWait": 0,
+              "continueMode": "none",
+              "armed": true,
+              "hotkey": ""
+            }
+          ],
+          "collapsed": false
+        },
+        {
+          "id": "cmvw6r2mu25vdcas9",
+          "type": "broadcast",
+          "number": "5",
+          "name": "",
+          "notes": "",
+          "color": "none",
+          "preWait": 0,
+          "postWait": 0,
+          "continueMode": "none",
+          "armed": true,
+          "hotkey": "",
+          "action": "scene",
+          "scene": "Just Chatting",
+          "sceneId": "",
+          "canvas": "vertical",
+          "source": ""
+        },
+        {
+          "id": "cmvw6r2mu26lwyipl",
+          "type": "stop",
+          "number": "6",
+          "name": "",
+          "notes": "",
+          "color": "none",
+          "preWait": 0,
+          "postWait": 0,
+          "continueMode": "none",
+          "armed": true,
+          "hotkey": "",
+          "target": "cmvw6r2mt1zs1rctb",
+          "fadeTime": 3
+        },
+        {
+          "id": "cmvw6r2mu27z4krey",
+          "type": "memo",
+          "number": "7",
+          "name": "",
+          "notes": "",
+          "color": "none",
+          "preWait": 0,
+          "postWait": 0,
+          "continueMode": "none",
+          "armed": true,
+          "hotkey": "",
+          "someNewSetting": {
+            "keep": true
+          }
+        }
+      ]
+    }
+  ],
+  "soundPad": {
+    "rows": 4,
+    "cols": 4,
+    "volume": 0,
+    "secondPressStops": true,
+    "fadeTime": 3,
+    "banks": [
+      {
+        "id": "cmvw6r2mr2wcevus",
+        "name": "A",
+        "pads": [
+          {
+            "id": "cmvw6r2ms34vlkfu",
+            "label": "Applause",
+            "file": "C:/Show/SFX/applause.wav",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 1,
+            "key": "1",
+            "midi": {
+              "type": "note",
+              "num": 36,
+              "ch": 1
+            },
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms45fxozc",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms5jqrxv9",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms6pu0y9o",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms76zh903",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms81m8dmp",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms9dw6j75",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2msa7k8r0m",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2msb7rf2ic",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2mscvfyqsq",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2msd50tenw",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2msexizz4a",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2msf44yuww",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2msgl4k07d",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2msh1zeeve",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2msij9myiu",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "cmvw6r2msjx2cygt",
+        "name": "B",
+        "pads": [
+          {
+            "id": "cmvw6r2mskbdf8wl",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2msl1i7fru",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2msm9kp8ol",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2msnjxwbq2",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2msoerksci",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2msp8jft5t",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2msqepph4w",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2msrrfyxv2",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2mssxvk9c9",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2msta52yy4",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2msuejbdbj",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2msvdmdy2p",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2mswguyghs",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2msxse17pj",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2msyp353cu",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2mszil0lbi",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "cmvw6r2ms10ckbqgq",
+        "name": "C",
+        "pads": [
+          {
+            "id": "cmvw6r2ms1123m2ho",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms12ai6if4",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms13zdvn7q",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms142ch408",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms155q5mhw",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms16kzn32s",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms17tqouqt",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms1819lqbl",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms19p08zsz",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms1a639pmm",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms1buolqa4",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms1c67valx",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms1dn87c61",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms1ekkpbj0",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms1flt9crr",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms1g5bwk5a",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "cmvw6r2ms1hejbpxh",
+        "name": "D",
+        "pads": [
+          {
+            "id": "cmvw6r2ms1iq2rj0k",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms1jrlwkn0",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms1kn4p8jw",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms1l0yc62m",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms1mwx4yt1",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2ms1nvaf95x",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2mt1ovs2jvy",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2mt1pmgukfy",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2mt1qc7dhvm",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2mt1rbqiept",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2mt1sqzcisi",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2mt1teanghj",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2mt1ufy1tof",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2mt1vya8yim",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2mt1w3mr41o",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          },
+          {
+            "id": "cmvw6r2mt1xnifib8",
+            "label": "",
+            "file": "",
+            "fileRelative": "",
+            "color": "none",
+            "volume": 0,
+            "mode": "oneshot",
+            "retrigger": "stop",
+            "fadeIn": 0,
+            "fadeInCurve": "scurve",
+            "fadeOut": 0.05,
+            "startTime": 0,
+            "endTime": 0,
+            "group": 0,
+            "key": "",
+            "midi": null,
+            "output": "",
+            "fx": {
+              "enabled": false,
+              "hpf": {
+                "on": false,
+                "freq": 80
+              },
+              "low": {
+                "on": true,
+                "freq": 120,
+                "gain": 0
+              },
+              "mid1": {
+                "on": true,
+                "freq": 500,
+                "gain": 0,
+                "q": 1
+              },
+              "mid2": {
+                "on": true,
+                "freq": 2500,
+                "gain": 0,
+                "q": 1
+              },
+              "high": {
+                "on": true,
+                "freq": 8000,
+                "gain": 0
+              },
+              "comp": {
+                "on": false,
+                "threshold": -24,
+                "ratio": 3,
+                "attack": 0.01,
+                "release": 0.25,
+                "knee": 6,
+                "makeup": 0
+              },
+              "limit": {
+                "on": false,
+                "ceiling": -1
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "playlists": {
+    "volume": 0,
+    "crossfade": 3,
+    "curve": "scurve",
+    "loop": true,
+    "shuffle": false,
+    "stopFade": 2,
+    "currentId": "cmvw6r2mt1ygyg7o1",
+    "lists": [
+      {
+        "id": "cmvw6r2mt1ygyg7o1",
+        "name": "Preshow",
+        "tracks": [
+          {
+            "id": "cmvw6r2mu28ccg9ic",
+            "file": "C:/Show/Music/theevaporators-Ohno.mp3",
+            "fileRelative": "",
+            "label": "",
+            "volume": 0
+          },
+          {
+            "id": "cmvw6r2mu29ovg0x6",
+            "file": "C:/Show/Music/nod.mp3",
+            "fileRelative": "",
+            "label": "",
+            "volume": -4
+          }
+        ]
+      }
+    ]
+  }
+}
