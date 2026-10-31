@@ -57,15 +57,36 @@ export class PreviewEditor {
     return this.app.compositor.transform(item, this.key);
   }
 
-  hit(p) {
+  // Everything under the point, top layer first.
+  hitAll(p) {
     const items = this.items();
+    const out = [];
     for (let i = items.length - 1; i >= 0; i--) {
       const it = items[i];
       const t = this.tOf(it);
       if (!t || t.visible === false) continue;
-      if (p.x >= t.x && p.x <= t.x + t.w && p.y >= t.y && p.y <= t.y + t.h) return it;
+      if (p.x >= t.x && p.x <= t.x + t.w && p.y >= t.y && p.y <= t.y + t.h) out.push(it);
     }
-    return null;
+    return out;
+  }
+
+  // What a click at p grabs. The selected item wins anywhere inside its box, even under other
+  // layers, so you can pick something in the Sources list and drag it. Otherwise the top unlocked
+  // item: lock a full-frame background and clicks go through it to what's behind.
+  hit(p) {
+    const all = this.hitAll(p);
+    if (!all.length) return null;
+    const sel = this.app.selectedItem();
+    if (sel && !sel.locked && all.includes(sel)) return sel;
+    return all.find((it) => !it.locked) || all[0];
+  }
+
+  // Alt/Option-click: the next layer down under the pointer (wraps around).
+  hitBelow(p) {
+    const all = this.hitAll(p);
+    if (!all.length) return null;
+    const i = all.indexOf(this.app.selectedItem());
+    return all[(i + 1) % all.length];
   }
 
   handleAt(p, t) {
@@ -89,7 +110,7 @@ export class PreviewEditor {
       const sel = this.app.selectedItem();
       const st = sel && this.tOf(sel);
       let handle = sel && st && st.visible !== false && !sel.locked ? this.handleAt(p, st) : null;
-      let item = handle ? sel : this.hit(p);
+      let item = handle ? sel : (e.altKey ? this.hitBelow(p) : this.hit(p));
       if (!item) { this.app.select(null); return; }
       if (item !== sel) this.app.select(item.id);
       if (item.locked) return;
@@ -130,8 +151,11 @@ export class PreviewEditor {
     });
     o.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      const it = this.hit(this.toCanvas(e));
-      if (it) { this.app.select(it.id); this.app.itemContextMenu(it, e.clientX, e.clientY, this.key); }
+      const p = this.toCanvas(e);
+      const it = this.hit(p);
+      // Every layer under the pointer is listed, so anything buried can be picked from here.
+      const layers = this.hitAll(p);
+      if (it) { this.app.select(it.id); this.app.itemContextMenu(it, e.clientX, e.clientY, this.key, layers.length > 1 ? layers : null); }
     });
   }
 

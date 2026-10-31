@@ -28,7 +28,7 @@ export class ShowVideoStage {
   }
 
   setSize(w, h) {
-    if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
+    if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; this.blank = false; }
   }
 
   get active() { return this.layers.size > 0; }
@@ -197,6 +197,12 @@ export class ShowVideoStage {
     if (now - this.lastRender < 8) return;
     this.lastRender = now;
     const { canvas: c, g } = this;
+    if (!this.layers.size) {
+      // Nothing playing: clear once, not every frame.
+      if (!this.blank) { g.clearRect(0, 0, c.width, c.height); this.blank = true; }
+      return;
+    }
+    this.blank = false;
     g.clearRect(0, 0, c.width, c.height);
     if (this.background && this.layers.size) { g.fillStyle = this.background; g.fillRect(0, 0, c.width, c.height); }
     const list = [...this.layers.values()].sort((a, b) => a.z - b.z);

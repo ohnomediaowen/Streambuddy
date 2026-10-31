@@ -17,6 +17,7 @@ export class Compositor {
     this.transStart = 0;
     this.nestedCache = new Map();
     this.onFrame = null;
+    this.frameListeners = new Set();
     for (const k of CANVAS_KEYS) {
       const c = document.createElement('canvas');
       c.className = 'program';
@@ -46,12 +47,23 @@ export class Compositor {
     this.stop();
     const fps = this.fps();
     this._fps = fps;
-    // setInterval keeps ticking when the window is in the background
-    // (backgroundThrottling is disabled for the studio window).
-    this.timer = setInterval(() => this.tick(), 1000 / fps);
+    // Frames are scheduled against a fixed clock (frame n is due at t0 + n/fps), not with a plain
+    // setInterval: interval timers drift and bunch up under load, which made video look choppy.
+    // A late frame is drawn once and the missed ones are skipped, so motion stays even. Timers keep
+    // running when the window is in the background (backgroundThrottling is off for the studio).
+    const period = 1000 / fps;
+    const t0 = performance.now();
+    let n = 0;
+    const run = () => {
+      this.tick();
+      const now = performance.now();
+      n = Math.max(n + 1, Math.floor((now - t0) / period) + 1);
+      this.timer = setTimeout(run, Math.max(0, t0 + n * period - performance.now()));
+    };
+    this.timer = setTimeout(run, 0);
   }
 
-  stop() { clearInterval(this.timer); }
+  stop() { clearTimeout(this.timer); this.timer = null; }
 
   switchScene(newId) {
     const col = this.getCollection();
@@ -138,8 +150,12 @@ export class Compositor {
       }
       if (takes && takes.length) this.drawTakes(g, takes, width, height);
     }
+    for (const fn of this.frameListeners) fn();
     if (this.onFrame) this.onFrame();
   }
+
+  // Called after every composited frame (the encoders take exactly these frames).
+  onComposited(fn) { this.frameListeners.add(fn); return () => this.frameListeners.delete(fn); }
 
   // Video pad clips own the program while they play: full frame, letterboxed on black, over the
   // scene (which keeps running underneath, so stopping the clip cuts straight back to it).
@@ -173,13 +189,20 @@ export class Compositor {
     g.globalAlpha = alpha;
   }
 
+  // A scene used as a source is drawn once per frame into its own canvas. The canvases are kept
+  // between frames: making a new full-size canvas every frame churned GPU memory and stuttered.
   nestedScene(sceneId, depth) {
     let c = this.nestedCache.get(sceneId);
     if (c) return c;
     const H = this.size('horizontal');
-    c = document.createElement('canvas');
-    c.width = H.width; c.height = H.height;
+    if (!this.nestedPool) this.nestedPool = new Map();
+    c = this.nestedPool.get(sceneId);
+    if (!c) { c = document.createElement('canvas'); this.nestedPool.set(sceneId, c); }
+    if (c.width !== H.width || c.height !== H.height) { c.width = H.width; c.height = H.height; }
     const g = c.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1;
+    g.clearRect(0, 0, c.width, c.height);
     this.drawScene(g, sceneId, 'horizontal', depth + 1);
     this.nestedCache.set(sceneId, c);
     return c;
