@@ -329,6 +329,13 @@ input[type=range] { accent-color: #8fb8ff; height: 18px; }
 .btn-record { justify-content: center; height: 36px; color: var(--rec); }
 .btn-record.on { background: rgba(255, 176, 32, 0.14); border-color: var(--rec); }
 
+.statusbar .diag { float: right; background: none; border: 0; padding: 0 2px; color: var(--muted); font: inherit; cursor: pointer; }
+.statusbar .diag:hover { color: var(--text); text-decoration: underline; }
+.statusbar .diag.warn { color: var(--rec); }
+.diag-table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.diag-table th, .diag-table td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line-soft); }
+.diag-table td.bad { color: var(--rec); font-weight: 600; }
+.diag-pre { white-space: pre-wrap; font-size: 11.5px; color: var(--muted); max-height: 160px; overflow: auto; }
 .statusbar { padding: 4px 14px; border-top: 1px solid var(--line-soft); color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: pre; }
 
 /* ---------- modal ---------- */

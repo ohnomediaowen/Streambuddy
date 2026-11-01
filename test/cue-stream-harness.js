@@ -339,6 +339,18 @@ function check(name, cond, detail = '') {
   const back = await programLit();
   check('stopping the video pad cuts back to the scene', after === 0 && Math.abs(back - before) <= 3, JSON.stringify({ takes: after, redAfter: back }));
 
+  // ---- smooth video: every drawn video is in the page, plays at 1.00×, frames paced evenly ----
+  await page.waitForTimeout(3500);
+  const health = await page.evaluate(() => { const r = window.__app.videoReport(); return { hosted: document.querySelectorAll('#videoHost video').length, rows: r.rows.map((x) => [x.name, x.speed == null ? null : +x.speed.toFixed(2)]), fps: r.render && +r.render.fps.toFixed(1), target: r.target, gapP95: r.render && +r.render.gapP95.toFixed(1) }; });
+  const speeds = health.rows.map((x) => x[1]).filter((x) => x != null);
+  check('videos the studio draws are in the page and play at normal speed', health.hosted >= 1 && speeds.length >= 1 && speeds.every((v) => v > 0.9 && v < 1.1), JSON.stringify(health));
+  check('program frames are paced at the canvas frame rate', health.fps > health.target * 0.85, JSON.stringify({ fps: health.fps, target: health.target, gapP95: health.gapP95 }));
+  await page.click('#btnDiag');
+  await page.waitForTimeout(1300);
+  await page.screenshot({ path: path.join(outDir, '2e-video-diagnostics.png') });
+  check('video diagnostics opens from the status bar', await page.evaluate(() => /Video diagnostics/.test(document.querySelector('.modal')?.textContent || '')));
+  await page.keyboard.press('Escape');
+
   // ---- moving things that sit under other layers ----
   const layerInfo = () => page.evaluate(() => {
     const app = window.__app;

@@ -1,4 +1,4 @@
-import { h, $, clear, icon, fmtDuration, toast, mediaUrl } from './dom.js';
+import { h, $, clear, icon, fmtDuration, toast, mediaUrl, hostVideo } from './dom.js';
 import { AudioEngine } from './audio.js';
 import { RuntimeManager, SOURCE_TYPES } from './runtime.js';
 import { Compositor, CANVAS_KEYS } from './compositor.js';
@@ -9,7 +9,7 @@ import { ShowHost } from './show-host.js';
 import { PhoneManager } from './phones.js';
 import {
   sourceProperties, transformDialog, destinationDialog, settingsDialog, obsImportDialog,
-  confirmDialog, promptDialog, contextMenu, phonesDialog, stingerDialog, hotkeyDialog, keyCombo,
+  confirmDialog, promptDialog, contextMenu, phonesDialog, stingerDialog, hotkeyDialog, keyCombo, modal,
 } from './dialogs.js';
 
 const L = window.SBLayout;
@@ -99,6 +99,7 @@ class App {
     this.renderAll();
     this.meterLoop();
     setInterval(() => this.renderStatusbar(), 2000);
+    setInterval(() => this.sampleVideoSpeed(), 1000);
     document.addEventListener('pointerdown', () => this.audio.resume(), { once: false });
     if (!this.ffmpegOk) toast('FFmpeg could not start — streaming and recording are disabled. See Settings → Encoding.', 'error', 10000);
   }
@@ -402,12 +403,13 @@ class App {
 
   loadStinger(file) {
     if (this._stinger && this._stinger.file === file) return this._stinger;
-    if (this._stinger) { this._stinger.el.pause(); this._stinger.el.removeAttribute('src'); this._stinger.el.load(); }
+    if (this._stinger) { this._stinger.el.pause(); this._stinger.el.remove(); this._stinger.el.removeAttribute('src'); this._stinger.el.load(); }
     const el = document.createElement('video');
     el.crossOrigin = 'anonymous';
     el.preload = 'auto';
     el.playsInline = true;
     el.src = mediaUrl(file);
+    hostVideo(el);
     try { this.audio.attach('__stinger', this.audio.ctx.createMediaElementSource(el)); } catch (e) { /* picture only */ }
     this._stinger = { file, el };
     return this._stinger;
@@ -779,6 +781,7 @@ class App {
     $('#sceneDown').addEventListener('click', () => this.moveScene(this.editScene(), 1));
     this.bindSwitcher();
     $('#btnLiveAll').addEventListener('click', () => this.goLiveAll());
+    $('#btnDiag').addEventListener('click', () => this.videoDiagnostics());
     $('#btnRecAll').addEventListener('click', () => this.recordAll());
     for (const k of CANVAS_KEYS) {
       const m = $(`.monitor[data-key="${k}"]`);
@@ -1078,6 +1081,91 @@ class App {
       if (st && st.encoding && st.stats && st.stats.speed) parts.push(`${LABEL[k]} ${st.stats.speed.toFixed(2)}×`);
     }
     $('#statusText').textContent = parts.join('   ');
+    this.renderVideoHealth();
+  }
+
+  // ---------- video diagnostics ----------
+  // Every video the studio draws, with how fast it is really playing (media time against the
+  // clock: 1.00× is normal) and how many frames the decoder dropped.
+  videoReport() {
+    const els = [...document.querySelectorAll('#videoHost video')];
+    const rows = els.map((el) => {
+      const q = el.getVideoPlaybackQuality ? el.getVideoPlaybackQuality() : null;
+      const m = this._vspeed && this._vspeed.get(el);
+      const name = el.srcObject ? 'Live input (camera / screen / phone)' : (decodeURIComponent(el.currentSrc || el.src || '').split(/[\\/=]/).pop() || 'video');
+      return { name, live: !!el.srcObject, playing: !el.paused, w: el.videoWidth, h: el.videoHeight, speed: m && !el.paused ? m.speed : null, dropped: q ? q.droppedVideoFrames : null, total: q ? q.totalVideoFrames : null };
+    });
+    return { rows, render: this.compositor.stats.summary(), target: this.compositor.fps() };
+  }
+
+  // Once a second: how much media time each playing video advanced against the clock.
+  sampleVideoSpeed() {
+    if (!this._vspeed) this._vspeed = new WeakMap();
+    const now = performance.now();
+    for (const el of document.querySelectorAll('#videoHost video')) {
+      if (el.srcObject) continue;
+      const m = this._vspeed.get(el) || {};
+      if (m.t != null && !el.paused && m.wasPlaying) {
+        const d = el.currentTime - m.ct;
+        if (d >= 0 && now - m.t > 500) m.speed = d / ((now - m.t) / 1000); // a loop restart makes d negative: keep the last value
+      }
+      m.t = now; m.ct = el.currentTime; m.wasPlaying = !el.paused;
+      this._vspeed.set(el, m);
+    }
+  }
+
+  renderVideoHealth() {
+    const r = this.videoReport();
+    this._lastReport = r;
+    const b = $('#btnDiag');
+    const slow = r.rows.filter((x) => x.speed != null && x.speed < 0.9);
+    const lowFps = r.render && r.render.fps < r.target * 0.85;
+    b.classList.toggle('warn', !!(slow.length || lowFps));
+    const fps = r.render ? `${Math.round(r.render.fps)}/${r.target} fps` : '';
+    b.textContent = slow.length ? `⚠ Video playing slow (${slow[0].speed.toFixed(2)}×) · ${fps}` : lowFps ? `⚠ Video ${fps}` : `Video ${fps}`;
+  }
+
+  async videoDiagnostics() {
+    const gpu = await (window.api.gpu ? window.api.gpu() : Promise.resolve(null)).catch(() => null);
+    const body = h('div');
+    const draw = () => {
+      const r = this.videoReport();
+      const f = r.render || {};
+      const fx = (v, d = 1) => (v == null || Number.isNaN(v) ? '–' : v.toFixed(d));
+      const feat = gpu && gpu.features ? gpu.features : {};
+      const hw = (k) => (feat[k] ? String(feat[k]) : 'unknown');
+      const softCanvas = feat['2d_canvas'] && !/enabled/.test(feat['2d_canvas']);
+      const softDecode = feat.video_decode && !/enabled/.test(feat.video_decode);
+      clear(body).append(
+        h('table', { class: 'diag-table' },
+          h('tr', null, h('th', null, 'Program frame rate'), h('td', { class: f.fps < r.target * 0.85 ? 'bad' : '' }, `${fx(f.fps)} of ${r.target} fps`)),
+          h('tr', null, h('th', null, 'Time between frames'), h('td', { class: f.gapP95 > 2.2 * (1000 / r.target) ? 'bad' : '' }, `${fx(f.gapMedian)} ms typical, ${fx(f.gapP95)} ms worst 5%`)),
+          h('tr', null, h('th', null, 'Drawing a frame'), h('td', { class: f.drawP95 > 1000 / r.target ? 'bad' : '' }, `${fx(f.drawMedian)} ms typical, ${fx(f.drawP95)} ms worst 5%`)),
+          h('tr', null, h('th', null, 'Canvas drawing on graphics card'), h('td', { class: softCanvas ? 'bad' : '' }, hw('2d_canvas'))),
+          h('tr', null, h('th', null, 'Video decoding on graphics card'), h('td', { class: softDecode ? 'bad' : '' }, hw('video_decode'))),
+          h('tr', null, h('th', null, 'Graphics card'), h('td', null, gpu && gpu.device ? `${gpu.device.description || `${gpu.device.vendorId}:${gpu.device.deviceId}`} ${gpu.device.driver ? `(driver ${gpu.device.driver})` : ''}` : 'unknown'))),
+        h('h3', { style: 'margin:14px 0 6px;font-size:13px' }, 'Videos'),
+        r.rows.length ? h('table', { class: 'diag-table' },
+          h('tr', null, h('th', null, 'Video'), h('th', null, 'Size'), h('th', null, 'Speed'), h('th', null, 'Dropped frames')),
+          r.rows.map((x) => h('tr', null,
+            h('td', null, x.name),
+            h('td', null, x.w ? `${x.w}×${x.h}` : '–'),
+            h('td', { class: x.speed != null && x.speed < 0.9 ? 'bad' : '' }, x.live ? 'live' : !x.playing ? 'paused' : x.speed == null ? 'measuring…' : `${x.speed.toFixed(2)}×`),
+            h('td', { class: x.total && x.dropped / x.total > 0.05 ? 'bad' : '' }, x.total ? `${x.dropped} of ${x.total}` : '–')))) : h('p', { class: 'muted' }, 'No videos are playing in the studio right now. Start one, then look here.'),
+        h('p', { class: 'muted', style: 'margin-top:10px' }, 'Speed should read 1.00×. If a video plays slower, or frames are dropped, use Copy details and send them over.'),
+      );
+      return { r, gpu };
+    };
+    draw();
+    const timer = setInterval(draw, 1000);
+    modal({
+      title: 'Video diagnostics', wide: true, body,
+      actions: [
+        { label: 'Copy details', onClick: () => { const d = draw(); navigator.clipboard.writeText(JSON.stringify({ version: this.version, platform: this.platform, ...d }, null, 2)).then(() => toast('Copied', 'ok')); } },
+        { label: 'Close', primary: true, onClick: (c) => c() },
+      ],
+      onClose: () => clearInterval(timer),
+    });
   }
 }
 

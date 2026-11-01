@@ -47,6 +47,7 @@ contextBridge.exposeInMainWorld('api', {
   chatResolveYouTube: (input) => invoke('chat:resolveYouTube', input),
   chatAnnounce: (webhook, text) => invoke('chat:announce', webhook, text),
   metrics: () => invoke('app:metrics'),
+  gpu: () => invoke('app:gpu'),
   log: (line) => invoke('app:log', line),
 
   showReady: () => ipcRenderer.send('show:ready'),

@@ -2,7 +2,7 @@
 // its audio becomes mixer sources, its video cues play into "Show video" sources, and broadcast
 // cues switch scenes, go live and record. The show runs in a same-origin frame so it keeps its
 // own page and styles while sharing this window's process (and so its audio streams).
-import { h, $, toast } from './dom.js';
+import { h, $, toast, hostVideo, unhostVideo } from './dom.js';
 import { ShowVideoStage } from './show-video.js';
 
 // Menu commands that act on text fields when the studio has focus.
@@ -58,7 +58,19 @@ export class ShowHost {
   streams() { const s = this.show; return s ? s.streams() : null; }
 
   // Video pad clips that are on the program feed right now: [{ el, alpha }].
-  programTakes() { const s = this.show; try { return s && s.programTakes ? s.programTakes() : null; } catch (e) { return null; } }
+  // Video pad clips that are on the program feed right now: [{ el, alpha }]. Their video elements
+  // are moved into the studio page while on program, so they render at full frame rate (see
+  // hostVideo in dom.js).
+  programTakes() {
+    const s = this.show;
+    let takes = null;
+    try { takes = s && s.programTakes ? s.programTakes() : null; } catch (e) { takes = null; }
+    const now = new Set((takes || []).map((t) => t.el).filter(Boolean));
+    if (!this.hostedTakes) this.hostedTakes = new Set();
+    for (const el of now) if (!this.hostedTakes.has(el)) { hostVideo(el); this.hostedTakes.add(el); }
+    for (const el of this.hostedTakes) if (!now.has(el)) { unhostVideo(el); this.hostedTakes.delete(el); }
+    return takes;
+  }
 
   onMenu(cmd, arg) {
     const showTab = this.app.tab === 'show';

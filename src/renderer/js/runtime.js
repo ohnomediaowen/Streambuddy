@@ -1,6 +1,6 @@
 // Live runtimes for sources: owns the media elements / streams that the
 // compositor draws and the audio nodes the mixer controls.
-import { mediaUrl } from './dom.js';
+import { mediaUrl, hostVideo, unhostVideo } from './dom.js';
 
 const IS_WIN = navigator.userAgent.includes('Windows');
 const IS_MAC = navigator.userAgent.includes('Macintosh');
@@ -32,7 +32,7 @@ class BaseRuntime {
   }
   async init() {}
   onActivate() {}
-  destroy() { this.ctx.audio.detach(this.src.id); }
+  destroy() { this.ctx.audio.detach(this.src.id); if (this.el && this.el.tagName === 'VIDEO') unhostVideo(this.el); }
   get drawable() { return this.ready ? this.el : null; }
 }
 
@@ -45,6 +45,7 @@ class VideoStreamRuntime extends BaseRuntime {
     v.srcObject = new MediaStream(stream.getVideoTracks());
     v.onloadedmetadata = () => { this.nativeW = v.videoWidth; this.nativeH = v.videoHeight; this.ready = true; this.status = ''; this.ctx.onChange(); };
     v.onresize = () => { this.nativeW = v.videoWidth; this.nativeH = v.videoHeight; };
+    hostVideo(v);
     v.play().catch(() => {});
     this.el = v;
     const vt = stream.getVideoTracks()[0];
@@ -224,6 +225,7 @@ class MediaRuntime extends BaseRuntime {
       this.ctx.onChange();
     };
     v.onerror = () => { this.status = `Can’t play ${url}`; this.ctx.onChange(); };
+    hostVideo(v);
     this.el = v;
     this.hasAudio = true;
     try {
@@ -380,7 +382,7 @@ class ChatRuntime extends BaseRuntime {
 class PhoneRuntime extends BaseRuntime {
   async init() {
     const s = this.src.settings || {};
-    this.el = document.createElement('video');
+    this.el = hostVideo(document.createElement('video'));
     this.el.muted = true; this.el.playsInline = true; this.el.autoplay = true;
     this.el.onresize = () => { this.nativeW = this.el.videoWidth; this.nativeH = this.el.videoHeight; this.ctx.onChange(); };
     this.el.onloadedmetadata = this.el.onresize;

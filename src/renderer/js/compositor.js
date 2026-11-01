@@ -19,6 +19,7 @@ export class Compositor {
     this.nestedCache = new Map();
     this.onFrame = null;
     this.frameListeners = new Set();
+    this.stats = new FrameStats();
     for (const k of CANVAS_KEYS) {
       const c = document.createElement('canvas');
       c.className = 'program';
@@ -49,23 +50,38 @@ export class Compositor {
     this.stop();
     const fps = this.fps();
     this._fps = fps;
-    // Frames are scheduled against a fixed clock (frame n is due at t0 + n/fps), not with a plain
-    // setInterval: interval timers drift and bunch up under load, which made video look choppy.
-    // A late frame is drawn once and the missed ones are skipped, so motion stays even. Timers keep
-    // running when the window is in the background (backgroundThrottling is off for the studio).
+    // Frames are paced by the display (requestAnimationFrame): frame n is due at t0 + n/fps and is
+    // drawn on the first vsync at or after that. Timers alone are too coarse on Windows (about
+    // 16 ms steps), which gave an uneven 31/47 ms rhythm that looked like stuttering slow motion.
+    // A late frame is drawn once and missed ones are skipped, so motion stays even. When the
+    // window is minimized or hidden the display stops calling back, and a timer takes over so
+    // streaming and recording carry on.
     const period = 1000 / fps;
-    const t0 = performance.now();
-    let n = 0;
-    const run = () => {
+    const tol = Math.min(4, period / 4);
+    let next = performance.now();
+    let lastRaf = 0;
+    const due = (now) => {
+      if (now < next - tol) return;
+      const t = performance.now();
       this.tick();
-      const now = performance.now();
-      n = Math.max(n + 1, Math.floor((now - t0) / period) + 1);
-      this.timer = setTimeout(run, Math.max(0, t0 + n * period - performance.now()));
+      this.stats.push(t, performance.now() - t);
+      next += period;
+      while (next <= now - tol) next += period;
     };
-    this.timer = setTimeout(run, 0);
+    const raf = () => {
+      lastRaf = performance.now();
+      due(lastRaf);
+      this.rafId = requestAnimationFrame(raf);
+    };
+    this.rafId = requestAnimationFrame(raf);
+    this.timer = setInterval(() => { const now = performance.now(); if (now - lastRaf > 100) due(now); }, 4);
   }
 
-  stop() { clearTimeout(this.timer); this.timer = null; }
+  stop() {
+    clearInterval(this.timer); this.timer = null;
+    if (this.rafId) cancelAnimationFrame(this.rafId);
+    this.rafId = null;
+  }
 
   // Puts a scene on program with a transition: { type, duration (ms), stinger: { el, point (ms) } }.
   // Types: cut, fade, fade_color (through black), slide, wipe, stinger (a video over the switch).
@@ -352,5 +368,22 @@ export class Compositor {
     g.translate(cx, cy);
     g.rotate((t.rot * Math.PI) / 180);
     g.translate(-cx, -cy);
+  }
+}
+
+// The last few seconds of composited frames, for the video diagnostics.
+export class FrameStats {
+  constructor(size = 240) { this.t = new Float64Array(size); this.d = new Float32Array(size); this.n = 0; this.size = size; }
+  push(t, dur) { const i = this.n % this.size; this.t[i] = t; this.d[i] = dur; this.n++; }
+  summary() {
+    const count = Math.min(this.n, this.size);
+    if (count < 3) return null;
+    const idx = (k) => (this.n - count + k) % this.size;
+    const gaps = []; const durs = [];
+    for (let k = 1; k < count; k++) gaps.push(this.t[idx(k)] - this.t[idx(k - 1)]);
+    for (let k = 0; k < count; k++) durs.push(this.d[idx(k)]);
+    const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
+    const span = this.t[idx(count - 1)] - this.t[idx(0)];
+    return { fps: span > 0 ? ((count - 1) * 1000) / span : 0, gapMedian: q(gaps, 0.5), gapP95: q(gaps, 0.95), drawMedian: q(durs, 0.5), drawP95: q(durs, 0.95) };
   }
 }

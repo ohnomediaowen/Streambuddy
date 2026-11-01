@@ -1,7 +1,7 @@
 // Video and image cues as a studio source. The show sends the same commands it sends to its
 // video output window (see src/show/output.js); this stage plays them into a canvas that any
 // scene can use, and its sound goes into the studio mixer.
-import { mediaUrl } from './dom.js';
+import { mediaUrl, hostVideo, unhostVideo } from './dom.js';
 
 const dbToGain = (db) => (db <= -60 ? 0 : Math.min(1, Math.pow(10, db / 20)));
 
@@ -85,6 +85,7 @@ export class ShowVideoStage {
       el.preload = 'auto';
       el.playsInline = true;
       el.src = studioUrl(cmd.url);
+      hostVideo(el);
     }
     const L = {
       id: cmd.id, kind: cmd.kind, el, mute: !!cmd.mute, fit: cmd.fit || 'contain',
@@ -122,6 +123,7 @@ export class ShowVideoStage {
     this.layers.delete(L.id);
     if (L.kind === 'video') {
       L.el.pause();
+      unhostVideo(L.el);
       L.el.removeAttribute('src');
       L.el.load();
       try { L.node.disconnect(); L.gain.disconnect(); } catch (e) { /* already gone */ }
