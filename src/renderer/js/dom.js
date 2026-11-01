@@ -108,3 +108,29 @@ export function mediaUrl(file) {
   if (/^file:\/\//i.test(p)) p = decodeURIComponent(p.replace(/^file:\/\/(localhost)?/i, '')).replace(/^\/([A-Za-z]:)/, '$1');
   return 'sb://media/?p=' + encodeURIComponent(p);
 }
+
+// Video elements the compositor draws are kept in the page, on screen (a 2×2 px, nearly
+// transparent corner box), instead of detached. Chromium only advances a video's frames at full
+// rate when the video is part of the rendered page; a detached video can fall back to
+// "background rendering", which updates its picture a few times a second and looks like jerky
+// slow motion when drawn onto the program.
+export function hostVideo(el) {
+  if (!el) return el;
+  let host = document.getElementById('videoHost');
+  if (!host) {
+    host = document.createElement('div');
+    host.id = 'videoHost';
+    host.setAttribute('aria-hidden', 'true');
+    Object.assign(host.style, { position: 'fixed', left: '0', top: '0', width: '2px', height: '2px', overflow: 'hidden', opacity: '0.01', pointerEvents: 'none', zIndex: '2147483647' });
+    document.body.append(host);
+  }
+  if (el.parentNode !== host) {
+    Object.assign(el.style, { position: 'absolute', left: '0', top: '0', width: '2px', height: '2px' });
+    host.append(el);
+  }
+  return el;
+}
+
+export function unhostVideo(el) {
+  if (el && el.parentNode && el.parentNode.id === 'videoHost') el.remove();
+}

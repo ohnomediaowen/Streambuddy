@@ -457,6 +457,13 @@ function registerIpc() {
     return { cpu, memMB: mem / 1024 };
   });
   ipcMain.handle('app:log', (_e, line) => { log('[ui] ' + line); });
+  // For the video diagnostics: is drawing and video decoding on the graphics card?
+  ipcMain.handle('app:gpu', async () => {
+    let info = null;
+    try { info = await app.getGPUInfo('basic'); } catch (e) { /* not available */ }
+    const dev = info && info.gpuDevice ? info.gpuDevice.find((d) => d.active) || info.gpuDevice[0] : null;
+    return { features: app.getGPUFeatureStatus(), device: dev ? { vendorId: dev.vendorId, deviceId: dev.deviceId, driver: dev.driverVersion || '', description: dev.deviceString || '' } : null };
+  });
 
   // ---- chat ----
   ipcMain.handle('chat:resolveYouTube', (_e, input) => resolveYouTubeLive(input));
