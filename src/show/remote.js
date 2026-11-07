@@ -105,17 +105,28 @@ function apply(snap) {
 
 // ---------- views ----------
 
+// Which pages this computer allows: "pads" scope is sound pad + playlist only; "list" scope is the
+// cue list (and scenes); scenes need the Cue Stream studio.
+function viewAllowed(v) {
+  if (v === 'scenes') return R.scope !== 'pads' && !!R.structure?.scenes;
+  if (R.scope === 'list') return v === 'list';
+  if (R.scope === 'pads') return v === 'pads' || v === 'playlist';
+  return true;
+}
+
 function setView(v) {
-  if (R.scope === 'list') v = 'list';
-  if (R.scope === 'pads' && v === 'list') v = 'pads';
+  if (!viewAllowed(v)) v = ['list', 'pads', 'scenes'].find(viewAllowed) || 'list';
   R.view = v;
   store.set('cueline.remote.view', v);
   $('app').className = `view-${v}`;
+  let shown = 0;
   for (const b of $('tabs').children) {
     b.setAttribute('aria-selected', String(b.dataset.view === v));
-    b.hidden = (R.scope === 'list' && b.dataset.view !== 'list') || (R.scope === 'pads' && b.dataset.view === 'list');
+    b.hidden = !viewAllowed(b.dataset.view);
+    if (!b.hidden) shown++;
   }
-  $('tabs').classList.toggle('single', R.scope === 'list');
+  $('tabs').classList.toggle('single', shown < 2);
+  frames();
 }
 
 function renderStructure() {
@@ -127,6 +138,90 @@ function renderStructure() {
   renderCues();
   renderPads();
   renderPlaylist();
+  renderScenes();
+}
+
+// ---------- scenes (studio switcher) ----------
+
+const scTiles = new Map();
+function renderScenes() {
+  const scenes = R.structure?.scenes || [];
+  const key = scenes.map((s) => `${s.id}:${s.name}`).join('|');
+  const grid = $('sc-grid');
+  if (grid.dataset.key === key) return;
+  grid.dataset.key = key;
+  scTiles.clear();
+  grid.replaceChildren(...scenes.map((s, i) => {
+    const t = el('button', 'sc-tile');
+    t.append(el('span', 'sc-num', s.hotkey || (i < 9 ? String(i + 1) : '')), el('span', 'sc-name', s.name));
+    let lastTap = 0;
+    // Tap: preview in studio mode (program otherwise). Double-tap: straight to program.
+    t.addEventListener('pointerdown', (e) => {
+      if (e.button > 0) return;
+      e.preventDefault();
+      t.classList.add('hit');
+      setTimeout(() => t.classList.remove('hit'), 120);
+      const now = Date.now();
+      const dbl = now - lastTap < 350;
+      lastTap = now;
+      send({ type: 'scene', id: s.id, to: dbl && R.live?.studio?.studioMode ? 'program' : undefined });
+    });
+    scTiles.set(s.id, t);
+    return t;
+  }));
+  paintScenes();
+}
+
+function paintScenes() {
+  const st = R.live?.studio;
+  if (!st) return;
+  const names = new Map((R.structure?.scenes || []).map((s) => [s.id, s.name]));
+  for (const [id, t] of scTiles) {
+    t.classList.toggle('pgm', id === st.program);
+    t.classList.toggle('pvw', !!st.studioMode && id === st.preview && id !== st.program);
+    let tag = t.querySelector('.tag');
+    const want = id === st.program ? ['pgm', 'Program'] : st.studioMode && id === st.preview ? ['pvw', 'Preview'] : null;
+    if (!want) { tag?.remove(); continue; }
+    if (!tag) { tag = el('span', 'tag'); t.append(tag); }
+    tag.className = `tag ${want[0]}`;
+    tag.textContent = want[1];
+  }
+  $('sc-pgm-name').textContent = names.get(st.program) || '';
+  $('sc-pvw-name').textContent = names.get(st.preview) || '';
+  $('sc-monitors').classList.toggle('single', !st.studioMode);
+  const sb = $('sc-studio');
+  sb.setAttribute('aria-pressed', String(!!st.studioMode));
+  const same = !st.studioMode || st.preview === st.program;
+  $('sc-take').disabled = same;
+  $('sc-cut').disabled = same;
+  $('sc-take').hidden = !st.studioMode;
+  $('sc-cut').hidden = !st.studioMode;
+  const sel = $('sc-trans');
+  if (document.activeElement !== sel) sel.value = st.transition?.type || 'fade';
+  const on = [st.live?.horizontal && 'LIVE', st.recording && 'REC'].filter(Boolean).join(' · ');
+  $('sc-onair').textContent = on;
+  $('sc-hint').textContent = st.studioMode
+    ? 'Tap a scene to put it in Preview, then Transition. Double-tap to send it straight to Program.'
+    : 'Tap a scene to put it on Program. Turn on Studio mode to set up the next scene in Preview first.';
+}
+
+// Program / preview pictures, a few a second while this page is open.
+function frames() {
+  clearTimeout(R.frameTimer);
+  if (R.view !== 'scenes' || document.hidden) return;
+  const load = async (kind, img) => {
+    try {
+      const r = await fetch(`/api/frame/${kind}?t=${Date.now()}`, { cache: 'no-store', headers: { 'x-cueline-pin': R.pin } });
+      if (r.status !== 200) return;
+      const url = URL.createObjectURL(await r.blob());
+      const old = img.dataset.url;
+      img.src = url;
+      img.dataset.url = url;
+      if (old) setTimeout(() => URL.revokeObjectURL(old), 1000);
+    } catch { /* offline: the connection banner says so */ }
+  };
+  Promise.all([load('program', $('sc-pgm')), R.live?.studio?.studioMode ? load('preview', $('sc-pvw')) : null])
+    .finally(() => { R.frameTimer = setTimeout(frames, 250); });
 }
 
 // ---------- playlist ----------
@@ -364,6 +459,7 @@ function paintLive() {
   }
 
   paintPlaylist();
+  paintScenes();
 
   // pads
   const livePads = live.pads || {};
@@ -425,6 +521,10 @@ tapButton('pl-nextb', () => send({ type: 'playlist', op: 'next' }));
   vol.addEventListener('pointerup', () => { R.plVolDrag = false; });
 }
 tapButton('pads-fade', () => send({ type: 'padFadeAll' }));
+tapButton('sc-take', () => send({ type: 'transition' }));
+tapButton('sc-cut', () => send({ type: 'cut' }));
+tapButton('sc-studio', () => send({ type: 'studioMode', on: !R.live?.studio?.studioMode }));
+$('sc-trans').addEventListener('change', (e) => send({ type: 'transitionType', value: e.target.value }));
 for (const b of $('tabs').children) b.addEventListener('click', () => { setView(b.dataset.view); paintLive(); });
 $('pin-form').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -434,7 +534,7 @@ $('pin-form').addEventListener('submit', (e) => {
   connect();
 });
 document.addEventListener('gesturestart', (e) => e.preventDefault());
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !R.connected) connect(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !R.connected) connect(); frames(); });
 
 setView(R.view);
 overlay('Connecting…', '');

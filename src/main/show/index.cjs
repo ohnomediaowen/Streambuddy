@@ -238,6 +238,7 @@ const remote = createRemote({ rendererDir: RENDERER_DIR, getWindow: () => mainWi
 ipcMain.handle('remote:configure', (_e, cfg) => remote.configure(cfg));
 ipcMain.handle('remote:info', () => remote.info());
 ipcMain.on('remote:state', (_e, st) => { if (st && typeof st === 'object') remote.setState(st); });
+ipcMain.on('remote:frame', (_e, kind, bytes) => remote.setFrame(kind, bytes));
 app.on('before-quit', () => remote.stop());
 
 // ---------- window state (remembered between launches) ----------

@@ -1959,6 +1959,13 @@ function onRemoteAction(a) {
       return undefined;
     case 'playlistSelect':
       return plHost.handle({ type: 'list:select', listId: a.listId });
+    // Studio: scenes, transitions, studio mode (run by the studio window).
+    case 'scene': case 'transition': case 'cut': case 'studioMode': case 'transitionType': {
+      const st = studio();
+      if (!st || !st.remoteAction) return flash('Scene control needs the Cue Stream studio');
+      try { st.remoteAction(a); } catch (e) { flash(`Remote: ${e.message}`); }
+      return undefined;
+    }
     case 'padAt': {
       const pad = padAtFromRemote(a.bank, a.index);
       if (!pad?.file) return undefined;
@@ -1974,6 +1981,7 @@ function remoteStructure() {
   const sp = S.show.soundPad;
   return {
     show: S.path ? M.basename(S.path).replace(/\.cueline$/i, '') : 'Untitled show',
+    scenes: studioRemote()?.scenes || null,
     goMode: prefs.goMode,
     listId: S.listId,
     lists: S.show.cueLists.map((l) => ({ id: l.id, name: l.name })),
@@ -2025,7 +2033,12 @@ function remoteLive() {
     },
     playhead: engine.getPlayhead(S.listId), standby: prefs.goMode === 'standby' ? !!S.standby : true,
     running, pads, paused: engine.anyPaused, showMode: S.showMode, warnSecs: prefs.countdownWarn || 0,
+    studio: (() => { const s = studioRemote(); if (!s) return null; const { scenes, ...rest } = s; return rest; })(),
   };
+}
+
+function studioRemote() {
+  try { const st = studio(); return st && st.remoteState ? st.remoteState() : null; } catch { return null; }
 }
 
 function remoteTick() {
@@ -2035,6 +2048,7 @@ function remoteTick() {
 
 function onRemoteClients(n) {
   RC.clients = n;
+  try { studio()?.remoteClients?.(n); } catch { /* studio not ready */ }
   clearInterval(RC.timer);
   RC.timer = null;
   if (n > 0) { remoteTick(); RC.timer = setInterval(remoteTick, 150); }

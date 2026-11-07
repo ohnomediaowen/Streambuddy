@@ -493,6 +493,71 @@ class App {
     $('#btnCut').disabled = same;
   }
 
+  // ---------- iPad remote: scenes ----------
+  remoteStudioState() {
+    const c = this.collection;
+    const tr = { type: 'fade', duration: 300, ...(this.settings.transition || {}) };
+    return {
+      scenes: c.scenes.map((s) => ({ id: s.id, name: s.name, hotkey: s.hotkey || '' })),
+      program: c.currentSceneId,
+      preview: this.studioMode ? c.previewSceneId : null,
+      studioMode: !!this.studioMode,
+      transition: { type: tr.type, duration: tr.duration },
+      transitioning: this.compositor.transitioning,
+      live: { horizontal: this.isLive('horizontal'), vertical: this.isLive('vertical') },
+      recording: CANVAS_KEYS.some((k) => this.isRecording(k)),
+    };
+  }
+
+  remoteStudioAction(a) {
+    const c = this.collection;
+    const find = () => (a.id ? c.scenes.find((s) => s.id === a.id)
+      : a.index ? c.scenes[a.index - 1]
+      : a.name ? c.scenes.find((s) => s.name.toLowerCase() === String(a.name).toLowerCase()) : null);
+    switch (a.type) {
+      case 'scene': {
+        const sc = find();
+        if (!sc) { toast(`Remote: no scene ${a.name || a.index || ''}`, 'error'); return; }
+        if (a.to === 'program' && this.studioMode) { this.setPreviewScene(sc.id); this.transition(); } else if (a.to === 'program') this.switchScene(sc.id);
+        else this.pickScene(sc.id);
+        return;
+      }
+      case 'transition': if (this.studioMode) this.transition(); return;
+      case 'cut': if (this.studioMode) this.transition('cut'); return;
+      case 'studioMode': this.setStudioMode(typeof a.on === 'boolean' ? a.on : !this.studioMode); return;
+      case 'transitionType':
+        if (['cut', 'fade', 'fade_color', 'slide', 'wipe', 'stinger'].includes(a.value)) this.saveTransition({ type: a.value });
+        return;
+      default:
+    }
+  }
+
+  // While a remote is connected, send it small snapshots of program and preview, four a second.
+  setRemoteClients(n) {
+    clearInterval(this.remoteFrameTimer);
+    this.remoteFrameTimer = null;
+    if (!(n > 0) || !window.cueline || !window.cueline.remoteFrame) return;
+    const shot = async (kind, canvas) => {
+      if (!canvas) { window.cueline.remoteFrame(kind, null); return; }
+      if (!this.remoteShot) this.remoteShot = document.createElement('canvas');
+      const c = this.remoteShot;
+      const w = 480, hh = Math.round((480 * canvas.height) / canvas.width);
+      if (c.width !== w || c.height !== hh) { c.width = w; c.height = hh; }
+      c.getContext('2d').drawImage(canvas, 0, 0, w, hh);
+      const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.72));
+      if (blob) window.cueline.remoteFrame(kind, new Uint8Array(await blob.arrayBuffer()));
+    };
+    let busy = false;
+    this.remoteFrameTimer = setInterval(async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        await shot('program', this.compositor.canvases.horizontal);
+        await shot('preview', this.studioMode && this.compositor.previewCanvases ? this.compositor.previewCanvases.horizontal : null);
+      } catch (e) { /* skip a frame */ } finally { busy = false; }
+    }, 250);
+  }
+
   async setSceneHotkey(sc) {
     const combo = await hotkeyDialog(`Hotkey for “${sc.name}”`, sc.hotkey || '');
     if (combo === null) return;

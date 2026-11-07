@@ -18,6 +18,7 @@ const { OutputManager, joinStreamUrl } = require('../src/main/outputs');
 const { importObsCollection } = require('../src/main/obsImport');
 const { PLATFORM_PRESETS, defaultSettings } = require('../src/main/store');
 const { PhoneCams } = require('../src/main/phones');
+const { createRemote } = require('../src/main/show/remote.cjs');
 
 const SRC = path.join(__dirname, '..', 'src');
 const FIX = path.join(__dirname, 'show', 'fixtures');
@@ -109,6 +110,15 @@ function check(name, cond, detail = '') {
     send: (ch, payload) => { page.evaluate(([c, p]) => window.__push && window.__push(c, p), [ch, payload]).catch(() => {}); },
   });
 
+  // The iPad remote's web server, wired to this page the way the main process wires it to the window.
+  let showFrame = null;
+  const remote = createRemote({
+    rendererDir: path.join(SRC, 'show'),
+    getWindow: () => ({ isDestroyed: () => false, webContents: { send: (ch, payload) => {
+      if (ch === 'remote:action' && showFrame) showFrame.evaluate((a) => window.__cueline.remote.action(a), payload).catch(() => {});
+    } } }),
+  });
+  await page.exposeFunction('__remoteFrame', (kind, bytes) => remote.setFrame(kind, bytes ? Uint8Array.from(bytes) : null));
   await page.exposeFunction('__node', async (cmd, ...args) => {
     switch (cmd) {
       case 'open': {
@@ -184,6 +194,7 @@ function check(name, cond, detail = '') {
       readBinary: async (p) => new Uint8Array(await (await fetch(`${base}/media?p=${encodeURIComponent(p)}`)).arrayBuffer()),
       fileSize: (p) => n('fileSize', p), message: async () => 0, setTitle: async () => {},
       videoCmd: () => {}, padSend: () => {}, playlistSend: () => {}, netSend: () => {}, netStatus: () => {}, remoteState: () => {},
+      remoteFrame: (kind, bytes) => window.__remoteFrame(kind, bytes ? Array.from(bytes) : null),
       pathForFile: () => '', closeNow: async () => {}, closeCancelled: async () => {}, nativeEdit: async () => {},
     };
     window.cueline = new Proxy(stub, {
@@ -453,6 +464,52 @@ function check(name, cond, detail = '') {
   await sceneRow(homeScene).click();
   await page.waitForTimeout(500);
   check('studio mode off: one screen per canvas again', await page.evaluate(() => !window.__app.studioMode && !window.__app.compositor.previewCanvases && !document.body.classList.contains('studio-mode')));
+
+  // ---- iPad remote: scenes page switches the studio ----
+  const rinfo = remote.configure({ enabled: true, port: 53000 + Math.floor(Math.random() * 900), osc: false });
+  showFrame = frame;
+  const pushState = async () => { try { remote.setState(await frame.evaluate(() => ({ structure: window.__cueline.remote.structure(), live: window.__cueline.remote.live() }))); } catch (e) { /* page busy */ } };
+  const stateTimer = setInterval(pushState, 150);
+  await pushState();
+  await page.evaluate(() => window.__app.setRemoteClients(1));
+  const ipadCtx = await browser.newContext({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1, hasTouch: true });
+  const ipad = await ipadCtx.newPage();
+  ipad.on('pageerror', (e) => console.log('[ipad pageerror]', e.message));
+  await ipad.goto(`http://127.0.0.1:${rinfo.port}/`);
+  await ipad.waitForSelector('#conn.on', { timeout: 8000 }).catch(() => {});
+  await ipad.click('#tabs [data-view="scenes"]');
+  await ipad.waitForTimeout(800);
+  const tiles = await ipad.$$eval('.sc-tile .sc-name', (n) => n.map((x) => x.textContent));
+  check('iPad remote lists the studio scenes', tiles.length === 3 && tiles.includes('Gameplay'), tiles.join(', '));
+  const pgmName = () => page.evaluate(() => window.__app.currentScene().name);
+  await ipad.locator('.sc-tile', { hasText: 'Starting Soon' }).dispatchEvent('pointerdown');
+  await page.waitForTimeout(700);
+  check('tapping a scene on the iPad puts it on program', (await pgmName()) === 'Starting Soon', await pgmName());
+  await ipad.locator('#sc-studio').dispatchEvent('pointerdown');
+  await page.waitForTimeout(600);
+  await ipad.locator('.sc-tile', { hasText: 'Gameplay' }).dispatchEvent('pointerdown');
+  await page.waitForTimeout(700);
+  const st1 = await page.evaluate(() => ({ studio: window.__app.studioMode, pvw: window.__app.editScene().name, pgm: window.__app.currentScene().name }));
+  check('iPad: studio mode on, a tap puts the scene in preview', st1.studio && st1.pvw === 'Gameplay' && st1.pgm === 'Starting Soon', JSON.stringify(st1));
+  await ipad.waitForTimeout(900);
+  const imgs = await ipad.evaluate(() => [...document.querySelectorAll('.sc-img img')].map((i) => i.naturalWidth));
+  await ipad.screenshot({ path: path.join(outDir, '9b-ipad-scenes.png') });
+  check('iPad shows live program and preview pictures', imgs.every((w) => w >= 400), JSON.stringify(imgs));
+  await ipad.locator('#sc-take').dispatchEvent('pointerdown');
+  await page.waitForTimeout(800);
+  const st2 = await page.evaluate(() => ({ pvw: window.__app.editScene().name, pgm: window.__app.currentScene().name }));
+  check('iPad Transition sends preview to program', st2.pgm === 'Gameplay' && st2.pvw === 'Starting Soon', JSON.stringify(st2));
+  const http2 = await (await fetch(`http://127.0.0.1:${rinfo.port}/api/scene/3`)).json();
+  await page.waitForTimeout(500);
+  check('Stream Deck / Companion command scene/3 picks the third scene', http2.ok && (await page.evaluate(() => window.__app.editScene().name)) === 'Just Chatting');
+  await ipad.locator('#sc-studio').dispatchEvent('pointerdown');
+  await page.waitForTimeout(500);
+  clearInterval(stateTimer);
+  await page.evaluate(() => window.__app.setRemoteClients(0));
+  remote.stop();
+  await ipadCtx.close();
+  await sceneRow(homeScene).click();
+  await page.waitForTimeout(400);
 
   // GO 4: broadcast cue goes live on every canvas; the stream must carry the cue's tone.
   // Mute everything except the show so the level measured in the stream can only be the cue.
