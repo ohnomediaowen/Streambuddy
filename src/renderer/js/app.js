@@ -525,6 +525,8 @@ class App {
       case 'transition': if (this.studioMode) this.transition(); return;
       case 'cut': if (this.studioMode) this.transition('cut'); return;
       case 'studioMode': this.setStudioMode(typeof a.on === 'boolean' ? a.on : !this.studioMode); return;
+      case 'goLive': this.goLiveAll(); return;
+      case 'record': this.recordAll(); return;
       case 'transitionType':
         if (['cut', 'fade', 'fade_color', 'slide', 'wipe', 'stinger'].includes(a.value)) this.saveTransition({ type: a.value });
         return;

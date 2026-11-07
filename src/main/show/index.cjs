@@ -234,7 +234,7 @@ ipcMain.on('net:send', (_e, action) => {
 
 // ---------- remote control (iPad, Stream Deck, Companion) ----------
 
-const remote = createRemote({ rendererDir: RENDERER_DIR, getWindow: () => mainWindow });
+const remote = createRemote({ rendererDir: RENDERER_DIR, getWindow: () => mainWindow, deckFile: () => path.join(app.getPath('userData'), 'remote-deck.json') });
 ipcMain.handle('remote:configure', (_e, cfg) => remote.configure(cfg));
 ipcMain.handle('remote:info', () => remote.info());
 ipcMain.on('remote:state', (_e, st) => { if (st && typeof st === 'object') remote.setState(st); });

@@ -9,7 +9,7 @@
 //
 // Commands: go, stop, panic, pause, resume, next, previous, top, clear,
 //           scene/<number or name> (to preview in studio mode, else to program),
-//           scene/<number or name>/program, transition, cut, studiomode[/on|off],
+//           scene/<number or name>/program, transition, cut, studiomode[/on|off], golive (toggle), record (toggle),
 //           cue/<number>/start, cue/<number>/standby,
 //           pad/<bank>/<n>[/play|pause|stop|loop|release], pads/stop, pads/fade,
 //           playlist/play|pause|toggle|stop|next|previous, playlist/volume?value=<dB>
@@ -74,6 +74,8 @@ function commandFromPath(parts, value) {
       return { type: 'scene', ...ref, to: b === 'program' || b === 'live' ? 'program' : undefined };
     }
     case 'transition': return { type: 'transition' };
+    case 'golive': return { type: 'goLive' };
+    case 'record': return { type: 'record' };
     case 'cut': return { type: 'cut' };
     case 'studiomode':
       return { type: 'studioMode', on: a === 'on' ? true : a === 'off' ? false : value === 1 ? true : value === 0 ? false : undefined };
@@ -131,11 +133,28 @@ function oscMessages(buf, out = []) {
   return out;
 }
 
-function createRemote({ rendererDir, getWindow }) {
+// deckFile: where the remote's button deck layout is kept (shared by every remote).
+function createRemote({ rendererDir, getWindow, deckFile = null }) {
   const R = {
     cfg: { enabled: false }, server: null, osc: null, error: null, oscError: null,
-    clients: new Set(), structure: null, structureText: '', live: null, frames: {},
+    clients: new Set(), structure: null, structureText: '', live: null, frames: {}, deck: undefined,
   };
+
+  function loadDeck() {
+    if (R.deck !== undefined) return R.deck;
+    R.deck = null;
+    try { const f = typeof deckFile === 'function' ? deckFile() : deckFile; if (f) R.deck = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { /* none yet */ }
+    return R.deck;
+  }
+
+  function saveDeck(deck) {
+    R.deck = deck;
+    try {
+      const f = typeof deckFile === 'function' ? deckFile() : deckFile;
+      if (f) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(deck, null, 1)); }
+    } catch { /* keep it in memory */ }
+    for (const c of R.clients) sse(c, 'deck', deck);
+  }
 
   const send = (ch, payload) => { const w = getWindow(); if (w && !w.isDestroyed()) w.webContents.send(ch, payload); };
   const notifyClients = () => send('remote:clients', R.clients.size);
@@ -167,7 +186,7 @@ function createRemote({ rendererDir, getWindow }) {
   }
 
   function snapshot() {
-    return { scope: R.cfg.scope || 'both', pin: !!R.cfg.pin, structure: R.structure, live: R.live };
+    return { scope: R.cfg.scope || 'both', pin: !!R.cfg.pin, structure: R.structure, live: R.live, deck: loadDeck() };
   }
 
   function sse(res, event, data) {
@@ -225,6 +244,18 @@ function createRemote({ rendererDir, getWindow }) {
       notifyClients();
       const ping = setInterval(() => res.write(': ping\n\n'), 15000);
       req.on('close', () => { clearInterval(ping); R.clients.delete(res); notifyClients(); });
+      return;
+    }
+    if (route === '/api/deck') {
+      if (req.method === 'POST') {
+        let deck = null;
+        try { deck = JSON.parse(await readBody(req)); } catch { /* bad JSON */ }
+        if (!deck || typeof deck !== 'object' || !Array.isArray(deck.pages)) { json(res, 400, { ok: false, error: 'Expected a deck' }); return; }
+        saveDeck(deck);
+        json(res, 200, { ok: true });
+        return;
+      }
+      json(res, 200, { ok: true, deck: loadDeck() });
       return;
     }
     if (route === '/api/action' && req.method === 'POST') {

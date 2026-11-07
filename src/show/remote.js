@@ -9,7 +9,7 @@ const store = {
 
 const R = {
   pin: store.get('cueline.remote.pin') || '',
-  view: store.get('cueline.remote.view') || 'list',
+  view: store.get('cueline.remote.view') || 'deck',
   bankId: store.get('cueline.remote.bank') || null,
   scope: 'both', structure: null, live: null, es: null, connected: false,
   rows: new Map(), tiles: new Map(), lastStop: 0,
@@ -86,6 +86,7 @@ async function connect() {
   es.addEventListener('hello', (e) => { apply(JSON.parse(e.data)); setConnected(true); overlay(null); });
   es.addEventListener('structure', (e) => { R.structure = JSON.parse(e.data); renderStructure(); });
   es.addEventListener('live', (e) => { R.live = JSON.parse(e.data); paintLive(); });
+  es.addEventListener('deck', (e) => { if (D.editing || D.saving) return; const d = JSON.parse(e.data); D.deck = d && Array.isArray(d.pages) ? d : null; renderDeck(); });
   es.onopen = () => { setConnected(true); overlay(null); };
   es.onerror = () => {
     setConnected(false);
@@ -95,6 +96,7 @@ async function connect() {
 
 function apply(snap) {
   R.scope = snap.scope || 'both';
+  if (snap.deck !== undefined && !D.editing) D.deck = snap.deck && Array.isArray(snap.deck.pages) ? snap.deck : null;
   if (snap.structure) R.structure = snap.structure;
   if (snap.live) R.live = snap.live;
   renderStructure();
@@ -108,6 +110,7 @@ function apply(snap) {
 // Which pages this computer allows: "pads" scope is sound pad + playlist only; "list" scope is the
 // cue list (and scenes); scenes need the Cue Stream studio.
 function viewAllowed(v) {
+  if (v === 'deck') return R.scope === 'both';
   if (v === 'scenes') return R.scope !== 'pads' && !!R.structure?.scenes;
   if (R.scope === 'list') return v === 'list';
   if (R.scope === 'pads') return v === 'pads' || v === 'playlist';
@@ -139,6 +142,7 @@ function renderStructure() {
   renderPads();
   renderPlaylist();
   renderScenes();
+  renderDeck();
 }
 
 // ---------- scenes (studio switcher) ----------
@@ -460,6 +464,7 @@ function paintLive() {
 
   paintPlaylist();
   paintScenes();
+  paintDeck();
 
   // pads
   const livePads = live.pads || {};
@@ -539,3 +544,428 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && !R
 setView(R.view);
 overlay('Connecting…', '');
 connect();
+
+// ---------- deck: our own Stream-Deck-style button grid ----------
+// A grid of big buttons, laid out on the iPad and saved on the show computer (every remote shares
+// it). Buttons switch scenes, transition, go live, fire cues and pads, run the playlist… and light
+// up to show what's on program, in preview, live or playing.
+
+const ICONS = {
+  scene: '<rect x="3" y="6" width="18" height="12" rx="1.5"/><path d="M7 3h10M9 21h6M6 9.5h4"/><circle cx="15" cy="10.5" r="1.6"/><path d="M12.5 15c.4-1.4 1.4-2.2 2.5-2.2s2.1.8 2.5 2.2"/>',
+  camera: '<rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 11l5-3v8l-5-3z"/>',
+  person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/>',
+  people: '<circle cx="9" cy="8.5" r="3"/><circle cx="17" cy="9.5" r="2.4"/><path d="M3 19.5c.6-3 2.9-4.7 6-4.7s5.4 1.7 6 4.7M15.5 14.6c2.6-.3 4.8 1.2 5.5 4"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>',
+  music: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  film: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
+  image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 16l-5-5-8 8"/>',
+  play: '<path d="M7 4.5v15l12-7.5z"/>',
+  pause: '<path d="M8 5v14M16 5v14"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
+  next: '<path d="M5 5l9 7-9 7zM18 5v14"/>',
+  prev: '<path d="M19 5l-9 7 9 7zM6 5v14"/>',
+  go: '<path d="M5 12h13M13 6l6 6-6 6"/>',
+  transition: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
+  cut: '<circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/><path d="M8 8.5L20 18M8 15.5L20 6"/>',
+  live: '<circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 16.2a6 6 0 0 0 0-8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 19.1a10 10 0 0 0 0-14.2"/>',
+  record: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3" fill="currentColor"/>',
+  grid: '<rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/>',
+  star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+  alert: '<path d="M12 4L2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/>',
+  heart: '<path d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.5 4.2 4.2 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4z"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4"/>',
+  money: '<path d="M12 3v18M16.5 7.5C15.8 6 14.2 5.5 12 5.5c-2.6 0-4.3 1.2-4.3 3s1.6 2.5 4.3 3 4.5 1.3 4.5 3.3-1.9 3.2-4.5 3.2c-2.3 0-4-.7-4.8-2.3"/>',
+};
+const COLORS = ['#4f8a83', '#3f6fb5', '#7f55b5', '#b5508a', '#b9474a', '#c27330', '#b5962a', '#3d8b52', '#555c66', '#1f2329'];
+
+// What a button can do: label in the editor, default icon, what to choose, and whether it needs a
+// press-and-hold (things you don't want to set off by brushing the screen).
+const KINDS = [
+  ['scene', 'Switch scene', 'scene', 'scene'],
+  ['transition', 'Transition (preview → program)', 'transition'],
+  ['cut', 'Cut (preview → program)', 'cut'],
+  ['studioMode', 'Studio mode on / off', 'grid'],
+  ['live', 'Go live / end stream (hold)', 'live', null, true],
+  ['record', 'Record on / off (hold)', 'record', null, true],
+  ['go', 'GO (cue list)', 'go'],
+  ['cue', 'Start a cue', 'play', 'cue'],
+  ['stopAll', 'Stop all cues', 'stop'],
+  ['pause', 'Pause / resume all cues', 'pause'],
+  ['next', 'Next cue (move playhead)', 'next'],
+  ['prev', 'Previous cue (move playhead)', 'prev'],
+  ['pad', 'Sound pad button', 'music', 'pad'],
+  ['padStop', 'Stop all pads', 'stop'],
+  ['plToggle', 'Playlist play / pause', 'music'],
+  ['plNext', 'Playlist next track', 'next'],
+  ['plStop', 'Playlist stop', 'stop'],
+  ['page', 'Go to deck page', 'grid', 'page'],
+];
+const KIND = Object.fromEntries(KINDS.map(([id, label, icon, target, hold]) => [id, { id, label, icon, target, hold: !!hold }]));
+
+const D = { deck: null, page: 0, editing: false, keys: [], saving: 0 };
+
+function scenesList() { return R.structure?.scenes || []; }
+function sceneFor(b) { const l = scenesList(); return l.find((s) => s.id === b.sceneId) || l.find((s) => s.name === b.sceneName) || null; }
+function padFor(b) {
+  for (const bank of R.structure?.pads?.banks || []) for (let i = 0; i < bank.pads.length; i++) if (bank.pads[i].id === b.padId) return { bank, pad: bank.pads[i], i };
+  return null;
+}
+function cueFor(b) { return R.structure?.cues?.find((c) => c.id === b.cueId) || null; }
+
+function defaultLabel(b) {
+  if (!b) return '';
+  if (b.type === 'scene') return sceneFor(b)?.name || b.sceneName || 'Scene';
+  if (b.type === 'cue') { const c = cueFor(b); return c ? `${c.number ? `${c.number} ` : ''}${c.name}` : 'Cue'; }
+  if (b.type === 'pad') { const p = padFor(b); return p ? (p.pad.label || `${p.bank.name}${p.i + 1}`) : 'Pad'; }
+  if (b.type === 'page') return `Page ${(b.page || 0) + 1}`;
+  return ({ transition: 'Transition', cut: 'Cut', studioMode: 'Studio Mode', live: 'Go Live', record: 'Record', go: 'GO', stopAll: 'Stop All', pause: 'Pause', next: 'Next Cue', prev: 'Prev Cue', padStop: 'Stop Pads', plToggle: 'Music', plNext: 'Next Song', plStop: 'Stop Music' })[b.type] || '';
+}
+
+// A fresh deck: every scene in order, then a page of show controls.
+function defaultDeck() {
+  const cols = 5; const rows = 3; const per = cols * rows;
+  const scenes = scenesList().map((s) => ({ type: 'scene', sceneId: s.id, sceneName: s.name }));
+  const pages = [];
+  for (let i = 0; i < Math.max(1, scenes.length); i += per) pages.push({ buttons: scenes.slice(i, i + per) });
+  pages.push({ buttons: ['transition', 'cut', 'studioMode', 'live', 'record', 'go', 'stopAll', 'pause', 'prev', 'next', 'plToggle', 'plNext', 'plStop', 'padStop'].map((type) => ({ type })) });
+  return { cols, rows, pages };
+}
+
+// Until the first save, the deck follows the studio's scenes.
+function deck() {
+  if (D.deck) return D.deck;
+  const d = defaultDeck();
+  if (scenesList().length || D.editing) D.deck = d;
+  return d;
+}
+
+async function saveDeck() {
+  D.saving++;
+  try {
+    await fetch('/api/deck', { method: 'POST', headers: { 'content-type': 'application/json', 'x-cueline-pin': R.pin }, body: JSON.stringify(deck()) });
+  } catch { /* offline: kept on this iPad until the next save */ } finally { D.saving--; }
+}
+
+function keyNode(b) {
+  const k = el('div', 'dk-key');
+  const face = el('div', 'dk-face');
+  k.append(face);
+  if (!b) { k.classList.add('empty'); return k; }
+  k.style.setProperty('--kc', b.color || COLORS[b.type === 'live' || b.type === 'record' ? 4 : 0]);
+  const icon = b.icon === 'none' ? null : ICONS[b.icon || KIND[b.type]?.icon];
+  if (icon) face.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>`);
+  else face.classList.add('text-only');
+  face.append(el('span', 'dk-label', b.label || defaultLabel(b)));
+  if (KIND[b.type]?.hold) { const hold = el('span', 'dk-hold'); hold.append(el('i')); k.append(hold); }
+  return k;
+}
+
+function renderDeck() {
+  const dk = deck();
+  D.page = Math.min(D.page, dk.pages.length - 1);
+  const page = dk.pages[D.page];
+  const n = dk.cols * dk.rows;
+  const grid = $('dk-grid');
+  grid.style.setProperty('--cols', dk.cols);
+  D.keys = [];
+  const nodes = [];
+  for (let i = 0; i < n; i++) {
+    const b = page.buttons[i] || null;
+    const k = keyNode(b);
+    k.dataset.i = i;
+    bindKey(k, i);
+    D.keys.push({ k, b });
+    nodes.push(k);
+  }
+  grid.replaceChildren(...nodes);
+  const pages = $('dk-pages');
+  pages.replaceChildren(...dk.pages.map((_, i) => {
+    const p = el('button', null, String(i + 1));
+    if (i === D.page) p.setAttribute('aria-current', 'true');
+    p.addEventListener('click', () => { D.page = i; renderDeck(); });
+    return p;
+  }));
+  pages.hidden = dk.pages.length < 2 && !D.editing;
+  $('dk-cols').value = dk.cols;
+  $('dk-rows').value = dk.rows;
+  layoutDeck();
+  paintDeck();
+}
+
+function layoutDeck() {
+  const grid = $('dk-grid');
+  const dk = deck();
+  const r = grid.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const gap = parseFloat(getComputedStyle(grid).columnGap) || 12;
+  const size = Math.floor(Math.min((r.width - gap * (dk.cols - 1)) / dk.cols, (r.height - gap * (dk.rows - 1)) / dk.rows));
+  grid.style.setProperty('--key', `${Math.max(56, size)}px`);
+}
+
+// Lights: program/preview scenes, live, recording, studio mode, playing pads and cues, music.
+function paintDeck() {
+  if (!D.keys.length) return;
+  const live = R.live || {};
+  const st = live.studio || {};
+  const running = new Set((live.running || []).map((r) => r.id));
+  for (const { k, b } of D.keys) {
+    k.classList.remove('pgm', 'pvw', 'on', 'live', 'rec');
+    k.querySelector('.dk-badge')?.remove();
+    if (!b) continue;
+    let badge = null;
+    if (b.type === 'scene') {
+      const sc = sceneFor(b);
+      if (sc && sc.id === st.program) { k.classList.add('pgm'); badge = ['', 'PGM']; } else if (sc && st.studioMode && sc.id === st.preview) { k.classList.add('pvw'); badge = ['pvw', 'PVW']; }
+    } else if (b.type === 'live' && (st.live?.horizontal || st.live?.vertical)) { k.classList.add('on', 'live'); badge = ['', 'LIVE']; } else if (b.type === 'record' && st.recording) { k.classList.add('on', 'rec'); badge = ['', 'REC']; } else if (b.type === 'studioMode' && st.studioMode) k.classList.add('on');
+    else if (b.type === 'pad' && live.pads?.[b.padId]) k.classList.add('on');
+    else if (b.type === 'cue' && running.has(b.cueId)) k.classList.add('on');
+    else if (b.type === 'plToggle' && live.playlist?.playing && !live.playlist?.paused) k.classList.add('on');
+    else if (b.type === 'pause' && live.paused) k.classList.add('on');
+    else if (b.type === 'page' && b.page === D.page) k.classList.add('on');
+    if (badge) { const t = el('span', `dk-badge ${badge[0]}`, badge[1]); k.append(t); }
+  }
+  const names = new Map(scenesList().map((s) => [s.id, s.name]));
+  const status = $('dk-status');
+  const onAir = st.live?.horizontal || st.live?.vertical;
+  status.innerHTML = '';
+  if (st.program) status.append(`Program: ${names.get(st.program) || ''}`);
+  if (st.studioMode && st.preview) status.append(`  ·  Preview: ${names.get(st.preview) || ''}`);
+  if (onAir || st.recording) { status.append('  ·  '); status.append(el('b', 'live', [onAir && 'LIVE', st.recording && 'REC'].filter(Boolean).join(' · '))); }
+}
+
+// ---------- pressing ----------
+
+function fire(b, down) {
+  switch (b.type) {
+    case 'scene': {
+      if (!down) return;
+      const sc = sceneFor(b);
+      if (!sc) { flashHint('That scene isn’t in the studio any more. Edit the button to pick another.'); return; }
+      const now = Date.now();
+      const dbl = D.lastScene === sc.id && now - D.lastSceneAt < 350;
+      D.lastScene = sc.id; D.lastSceneAt = now;
+      send({ type: 'scene', id: sc.id, to: dbl && R.live?.studio?.studioMode ? 'program' : undefined });
+      return;
+    }
+    case 'pad': if (b.padId) send({ type: 'pad', padId: b.padId, down }); return;
+    default:
+  }
+  if (!down) return;
+  switch (b.type) {
+    case 'transition': return send({ type: 'transition' });
+    case 'cut': return send({ type: 'cut' });
+    case 'studioMode': return send({ type: 'studioMode', on: !R.live?.studio?.studioMode });
+    case 'live': return send({ type: 'goLive' });
+    case 'record': return send({ type: 'record' });
+    case 'go': return send({ type: 'go' });
+    case 'stopAll': return send({ type: 'stopAll' });
+    case 'pause': return send({ type: R.live?.paused ? 'resumeAll' : 'pauseAll' });
+    case 'next': return send({ type: 'playhead', delta: 1 });
+    case 'prev': return send({ type: 'playhead', delta: -1 });
+    case 'cue': return b.cueId ? send({ type: 'startCue', cueId: b.cueId }) : undefined;
+    case 'padStop': return send({ type: 'padStopAll' });
+    case 'plToggle': return send({ type: 'playlist', op: 'toggle' });
+    case 'plNext': return send({ type: 'playlist', op: 'next' });
+    case 'plStop': return send({ type: 'playlist', op: 'stop' });
+    case 'page': { D.page = Math.min(b.page || 0, deck().pages.length - 1); renderDeck(); return undefined; }
+    default: return undefined;
+  }
+}
+
+function flashHint(text) {
+  const h = $('dk-hint');
+  h.textContent = text;
+  h.hidden = false;
+  clearTimeout(D.hintTimer);
+  D.hintTimer = setTimeout(() => { if (!D.editing) h.hidden = true; else h.textContent = 'Tap a button to change it. Long-press and drag to move it.'; }, 2600);
+}
+
+function bindKey(k, i) {
+  let holdTimer = 0; let dragTimer = 0; let dragging = false; let pressed = false; let fired = false;
+  const b = () => deck().pages[D.page].buttons[i] || null;
+  k.addEventListener('pointerdown', (e) => {
+    if (e.button > 0) return;
+    e.preventDefault();
+    k.setPointerCapture?.(e.pointerId);
+    pressed = true; fired = false;
+    if (D.editing) {
+      dragTimer = setTimeout(() => { dragging = true; k.classList.add('dragging'); }, 380);
+      return;
+    }
+    const btn = b();
+    if (!btn) return;
+    k.classList.add('down');
+    if (KIND[btn.type]?.hold) {
+      k.classList.add('holding');
+      holdTimer = setTimeout(() => { fired = true; k.classList.remove('holding'); fire(btn, true); }, 800);
+      return;
+    }
+    fire(btn, true);
+  });
+  k.addEventListener('pointermove', (e) => {
+    if (!D.editing || !dragging) return;
+    for (const { k: o } of D.keys) o.classList.remove('drop');
+    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.dk-key');
+    if (over && over !== k && over.dataset.i != null) over.classList.add('drop');
+  });
+  const end = (e, cancelled) => {
+    if (!pressed) return;
+    pressed = false;
+    k.classList.remove('down');
+    if (D.editing) {
+      clearTimeout(dragTimer);
+      if (dragging) {
+        dragging = false;
+        k.classList.remove('dragging');
+        const over = !cancelled && document.elementFromPoint(e.clientX, e.clientY)?.closest('.dk-key');
+        for (const { k: o } of D.keys) o.classList.remove('drop');
+        if (over && over !== k && over.dataset.i != null) {
+          const arr = deck().pages[D.page].buttons;
+          const j = +over.dataset.i;
+          const a = arr[i] || null; arr[i] = arr[j] || null; arr[j] = a;
+          saveDeck(); renderDeck();
+        }
+      } else if (!cancelled) openEditor(i);
+      return;
+    }
+    const btn = b();
+    if (!btn) return;
+    if (KIND[btn.type]?.hold) {
+      clearTimeout(holdTimer);
+      k.classList.remove('holding');
+      if (!fired) flashHint(`Hold “${btn.label || defaultLabel(btn)}” for a moment to use it.`);
+      return;
+    }
+    fire(btn, false);
+  };
+  k.addEventListener('pointerup', (e) => end(e, false));
+  k.addEventListener('pointercancel', (e) => end(e, true));
+}
+
+// ---------- editing ----------
+
+function setEditing(on) {
+  D.editing = on;
+  D.deck = deck();
+  $('deck-view').classList.toggle('editing', on);
+  $('dk-editbar').hidden = !on;
+  $('dk-edit').hidden = on;
+  $('dk-hint').hidden = !on;
+  $('dk-hint').textContent = 'Tap a button to change it. Long-press and drag to move it.';
+  renderDeck();
+}
+
+function openEditor(i) {
+  const page = deck().pages[D.page];
+  const orig = page.buttons[i] || null;
+  const b = orig ? { ...orig } : { type: 'scene' };
+  if (!orig && scenesList()[0]) { b.sceneId = scenesList()[0].id; b.sceneName = scenesList()[0].name; }
+  const type = $('f-type'); const target = $('f-target'); const label = $('f-label');
+  type.replaceChildren(...KINDS.map(([id, text]) => { const o = el('option', null, text); o.value = id; return o; }));
+  type.value = b.type;
+  const fillTarget = () => {
+    const kind = KIND[b.type];
+    $('f-target-wrap').hidden = !kind.target;
+    $('f-text-wrap').hidden = true;
+    let opts = [];
+    if (kind.target === 'scene') opts = scenesList().map((s) => [s.id, s.name]);
+    if (kind.target === 'cue') opts = (R.structure?.cues || []).map((c) => [c.id, `${c.number ? `${c.number} · ` : ''}${'  '.repeat(c.depth || 0)}${c.name}`]);
+    if (kind.target === 'pad') for (const bank of R.structure?.pads?.banks || []) bank.pads.forEach((p, n) => { if (p.has) opts.push([p.id, `${bank.name}${n + 1} · ${p.label}`]); });
+    if (kind.target === 'page') opts = deck().pages.map((_, n) => [String(n), `Page ${n + 1}`]);
+    if (kind.target && !opts.length) opts = [['', kind.target === 'scene' ? 'No scenes yet' : kind.target === 'pad' ? 'No sound pad buttons have sounds yet' : 'Nothing to choose yet']];
+    target.replaceChildren(...opts.map(([v, t]) => { const o = el('option', null, t); o.value = v; return o; }));
+    const cur = kind.target === 'scene' ? (sceneFor(b)?.id || '') : kind.target === 'cue' ? b.cueId : kind.target === 'pad' ? b.padId : kind.target === 'page' ? String(b.page ?? 0) : '';
+    if (cur != null && opts.some(([v]) => v === cur)) target.value = cur;
+    readTarget();
+  };
+  const readTarget = () => {
+    const kind = KIND[b.type];
+    const v = target.value;
+    if (kind.target === 'scene') { b.sceneId = v; b.sceneName = scenesList().find((s) => s.id === v)?.name || ''; }
+    if (kind.target === 'cue') b.cueId = v;
+    if (kind.target === 'pad') b.padId = v;
+    if (kind.target === 'page') b.page = parseInt(v, 10) || 0;
+    preview();
+  };
+  const preview = () => {
+    label.placeholder = defaultLabel(b);
+    const node = keyNode({ ...b, label: label.value.trim() });
+    $('dk-preview').replaceWith(node);
+    node.id = 'dk-preview';
+    for (const btn of $('f-icons').children) btn.setAttribute('aria-pressed', String((b.icon || KIND[b.type].icon) === btn.dataset.icon));
+    for (const btn of $('f-colors').children) btn.setAttribute('aria-pressed', String((b.color || COLORS[b.type === 'live' || b.type === 'record' ? 4 : 0]) === btn.dataset.color));
+  };
+  type.onchange = () => { const keepIcon = b.icon && b.icon !== KIND[b.type].icon; b.type = type.value; if (!keepIcon) delete b.icon; fillTarget(); };
+  target.onchange = readTarget;
+  label.value = orig?.label || '';
+  label.oninput = preview;
+  $('f-icons').replaceChildren(...[...Object.keys(ICONS), 'none'].map((name) => {
+    const btn = el('button');
+    btn.type = 'button';
+    btn.dataset.icon = name;
+    if (name === 'none') { btn.classList.add('none'); btn.textContent = 'Text'; } else btn.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`;
+    btn.addEventListener('click', () => { b.icon = name; preview(); });
+    return btn;
+  }));
+  $('f-colors').replaceChildren(...COLORS.map((c) => {
+    const btn = el('button');
+    btn.type = 'button';
+    btn.dataset.color = c;
+    btn.style.background = c;
+    btn.setAttribute('aria-label', `Colour ${c}`);
+    btn.addEventListener('click', () => { b.color = c; preview(); });
+    return btn;
+  }));
+  $('dk-form-title').textContent = orig ? 'Edit button' : 'New button';
+  fillTarget();
+  const close = () => { $('dk-sheet').hidden = true; };
+  $('dk-form').onsubmit = (e) => {
+    e.preventDefault();
+    // Keep only what this kind of button uses.
+    const keep = { scene: ['sceneId', 'sceneName'], cue: ['cueId'], pad: ['padId'], page: ['page'] }[KIND[b.type].target] || [];
+    const out = { type: b.type, label: label.value.trim() };
+    for (const f of [...keep, 'icon', 'color']) if (b[f] != null && b[f] !== '') out[f] = b[f];
+    if (!out.label) delete out.label;
+    page.buttons[i] = out;
+    close(); saveDeck(); renderDeck();
+  };
+  $('f-clear').onclick = () => { page.buttons[i] = null; close(); saveDeck(); renderDeck(); };
+  $('f-cancel').onclick = close;
+  $('dk-sheet').hidden = false;
+}
+
+// ---------- deck controls ----------
+
+for (const [id, max] of [['dk-cols', 8], ['dk-rows', 6]]) {
+  const sel = $(id);
+  for (let n = 2; n <= max; n++) { const o = el('option', null, String(n)); o.value = n; sel.append(o); }
+  sel.addEventListener('change', () => {
+    const dk = deck();
+    const oldCols = dk.cols;
+    const cols = +$('dk-cols').value; const rows = +$('dk-rows').value;
+    // Keep each button in its row and column when the grid changes size.
+    for (const p of dk.pages) {
+      const next = [];
+      p.buttons.forEach((btn, n) => { const r = Math.floor(n / oldCols); const c = n % oldCols; if (btn && r < rows && c < cols) next[r * cols + c] = btn; });
+      p.buttons = Array.from({ length: cols * rows }, (_, n) => next[n] || null);
+    }
+    dk.cols = cols; dk.rows = rows;
+    saveDeck(); renderDeck();
+  });
+}
+$('dk-edit').addEventListener('click', () => setEditing(true));
+$('dk-done').addEventListener('click', () => setEditing(false));
+$('dk-addpage').addEventListener('click', () => { const dk = deck(); dk.pages.push({ buttons: [] }); D.page = dk.pages.length - 1; saveDeck(); renderDeck(); });
+$('dk-delpage').addEventListener('click', () => {
+  const dk = deck();
+  if (dk.pages.length < 2) { dk.pages[0].buttons = []; } else { dk.pages.splice(D.page, 1); D.page = Math.max(0, D.page - 1); }
+  saveDeck(); renderDeck();
+});
+$('dk-fill').addEventListener('click', () => {
+  const dk = deck();
+  const per = dk.cols * dk.rows;
+  dk.pages[D.page].buttons = scenesList().slice(0, per).map((s) => ({ type: 'scene', sceneId: s.id, sceneName: s.name }));
+  saveDeck(); renderDeck();
+});
+new ResizeObserver(() => layoutDeck()).observe($('dk-grid'));

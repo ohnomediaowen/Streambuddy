@@ -504,6 +504,41 @@ function check(name, cond, detail = '') {
   check('Stream Deck / Companion command scene/3 picks the third scene', http2.ok && (await page.evaluate(() => window.__app.editScene().name)) === 'Just Chatting');
   await ipad.locator('#sc-studio').dispatchEvent('pointerdown');
   await page.waitForTimeout(500);
+  // Deck: our own Stream-Deck-style grid, laid out on the iPad and saved on the computer.
+  await ipad.click('#tabs [data-view="deck"]');
+  await ipad.waitForTimeout(500);
+  const deckKeys = await ipad.$$eval('#dk-grid .dk-key:not(.empty) .dk-label', (n) => n.map((x) => x.textContent));
+  check('deck starts with a button per scene', deckKeys.join('|') === 'Starting Soon|Gameplay|Just Chatting', deckKeys.join('|'));
+  const press = async (i) => { const k = ipad.locator('#dk-grid .dk-key').nth(i); await k.dispatchEvent('pointerdown', { button: 0, pointerId: 1 }); await ipad.waitForTimeout(60); await k.dispatchEvent('pointerup', { button: 0, pointerId: 1 }); };
+  await press(1);
+  await page.waitForTimeout(700);
+  await ipad.waitForTimeout(300);
+  const deckLit = await ipad.$$eval('#dk-grid .dk-key', (n) => n.map((x) => x.className));
+  check('a deck button switches the scene and lights up red for program', (await pgmName()) === 'Gameplay' && /pgm/.test(deckLit[1]), `${await pgmName()} ${deckLit[1]}`);
+  // Edit: make the 4th button a Transition, red, with the cut icon and a label.
+  await ipad.click('#dk-edit');
+  await press(3);
+  await ipad.waitForSelector('#dk-sheet:not([hidden])');
+  await ipad.selectOption('#f-type', 'transition');
+  await ipad.fill('#f-label', 'TAKE');
+  await ipad.click('#f-colors button:nth-child(5)');
+  await ipad.screenshot({ path: path.join(outDir, '9c-ipad-deck-edit.png') });
+  await ipad.click('#dk-form button[type=submit]');
+  await ipad.click('#dk-done');
+  await ipad.waitForTimeout(400);
+  const saved = await (await fetch(`http://127.0.0.1:${rinfo.port}/api/deck`)).json();
+  check('deck edits are saved on the computer', saved.deck && saved.deck.pages[0].buttons[3] && saved.deck.pages[0].buttons[3].type === 'transition' && saved.deck.pages[0].buttons[3].label === 'TAKE', JSON.stringify(saved.deck && saved.deck.pages[0].buttons[3]));
+  // Go live needs a press-and-hold: a quick tap only shows a hint.
+  const liveIdx = saved.deck.pages[1].buttons.findIndex((b) => b && b.type === 'live');
+  await ipad.click('#dk-pages button:nth-child(2)');
+  await ipad.waitForTimeout(200);
+  await press(liveIdx);
+  await ipad.waitForTimeout(300);
+  const hint = await ipad.textContent('#dk-hint');
+  check('Go live on the deck needs a hold (a quick tap only shows a hint)', /Hold/.test(hint) && !(await page.evaluate(() => window.__app.isLive('horizontal'))), hint);
+  await ipad.click('#dk-pages button:nth-child(1)');
+  await ipad.waitForTimeout(300);
+  await ipad.screenshot({ path: path.join(outDir, '9d-ipad-deck.png') });
   clearInterval(stateTimer);
   await page.evaluate(() => window.__app.setRemoteClients(0));
   remote.stop();
