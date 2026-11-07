@@ -24,6 +24,8 @@ test('web and OSC command paths', () => {
   assert.deepEqual(cmd('/cueline/cut'), { type: 'cut' });
   assert.deepEqual(cmd('/api/studiomode/on'), { type: 'studioMode', on: true });
   assert.deepEqual(cmd('/cueline/studiomode', 0), { type: 'studioMode', on: false });
+  assert.deepEqual(cmd('/api/golive'), { type: 'goLive' });
+  assert.deepEqual(cmd('/cueline/record'), { type: 'record' });
   assert.equal(cmd('/api/format-disk'), null);
   assert.equal(cmd('/api/pad/A/0'), null);
 });

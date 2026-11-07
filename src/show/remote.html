@@ -19,6 +19,7 @@
     <header class="top">
       <div class="brand"><span class="dot" id="conn" title="Connection"></span><b>Cue Stream</b><span id="show-name" class="show"></span></div>
       <nav class="tabs" id="tabs" role="tablist">
+        <button data-view="deck" role="tab">Deck</button>
         <button data-view="scenes" role="tab">Scenes</button>
         <button data-view="list" role="tab">Cue list</button>
         <button data-view="pads" role="tab">Sound pad</button>
@@ -46,6 +47,49 @@
       </div>
       <div class="cues" id="cues" role="list"></div>
     </section>
+
+    <section id="deck-view" class="deck-view">
+      <div class="dk-bar">
+        <div class="dk-pages" id="dk-pages"></div>
+        <span class="grow"></span>
+        <span class="dk-status" id="dk-status"></span>
+        <button class="sm" id="dk-edit">Edit</button>
+      </div>
+      <div class="dk-editbar" id="dk-editbar" hidden>
+        <label class="dk-size">Grid <select id="dk-cols" class="sm"></select> × <select id="dk-rows" class="sm"></select></label>
+        <button class="sm" id="dk-fill">Fill page with scenes</button>
+        <button class="sm" id="dk-addpage">Add page</button>
+        <button class="sm danger" id="dk-delpage">Delete page</button>
+        <span class="grow"></span>
+        <button class="sm on" id="dk-done">Done</button>
+      </div>
+      <div class="dk-hint" id="dk-hint" hidden>Tap a button to change it. Long-press and drag to move it.</div>
+      <div class="dk-grid" id="dk-grid"></div>
+    </section>
+
+    <div class="sheet-back" id="dk-sheet" hidden>
+      <form class="sheet" id="dk-form">
+        <h2 id="dk-form-title">Button</h2>
+        <div class="dk-preview-row"><div class="dk-key" id="dk-preview"></div>
+          <div class="dk-fields">
+            <label>Does<select id="f-type" class="sm"></select></label>
+            <label id="f-target-wrap">Which<select id="f-target" class="sm"></select></label>
+            <label id="f-text-wrap" hidden><span id="f-text-label">Cue number</span><input id="f-text" class="sm" autocomplete="off"></label>
+            <label>Label<input id="f-label" class="sm" autocomplete="off" maxlength="40"></label>
+          </div>
+        </div>
+        <div class="f-sub">Icon</div>
+        <div class="dk-icons" id="f-icons"></div>
+        <div class="f-sub">Colour</div>
+        <div class="dk-colors" id="f-colors"></div>
+        <div class="sheet-actions">
+          <button type="button" class="sm danger" id="f-clear">Empty this button</button>
+          <span class="grow"></span>
+          <button type="button" class="sm" id="f-cancel">Cancel</button>
+          <button type="submit" class="sm on">Save</button>
+        </div>
+      </form>
+    </div>
 
     <section id="sc-view" class="sc-view">
       <div class="sc-monitors" id="sc-monitors">

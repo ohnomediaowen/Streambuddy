@@ -1960,7 +1960,7 @@ function onRemoteAction(a) {
     case 'playlistSelect':
       return plHost.handle({ type: 'list:select', listId: a.listId });
     // Studio: scenes, transitions, studio mode (run by the studio window).
-    case 'scene': case 'transition': case 'cut': case 'studioMode': case 'transitionType': {
+    case 'scene': case 'transition': case 'cut': case 'studioMode': case 'transitionType': case 'goLive': case 'record': {
       const st = studio();
       if (!st || !st.remoteAction) return flash('Scene control needs the Cue Stream studio');
       try { st.remoteAction(a); } catch (e) { flash(`Remote: ${e.message}`); }
