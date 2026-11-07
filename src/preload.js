@@ -149,6 +149,7 @@ contextBridge.exposeInMainWorld('cueline', {
   remoteConfigure: (cfg) => invoke('remote:configure', cfg),
   remoteInfo: () => invoke('remote:info'),
   remoteState: (st) => ipcRenderer.send('remote:state', st),
+  remoteFrame: (kind, bytes) => ipcRenderer.send('remote:frame', kind, bytes),
   onRemoteAction: (fn) => ipcRenderer.on('remote:action', (_e, a) => fn(a)),
   onRemoteClients: (fn) => ipcRenderer.on('remote:clients', (_e, n) => fn(n)),
   onRemoteInfo: (fn) => ipcRenderer.on('remote:info', (_e, info) => fn(info)),

@@ -18,6 +18,12 @@ test('web and OSC command paths', () => {
   assert.deepEqual(cmd('/cueline/pad/B/1', 0), { type: 'padAt', bank: 'B', index: 1, down: false });
   assert.deepEqual(cmd('/cueline/pad/2/4/loop'), { type: 'padAt', bank: '2', index: 4, op: 'loop' });
   assert.deepEqual(cmd('/api/pads/fade'), { type: 'padFadeAll' });
+  assert.deepEqual(cmd('/api/scene/2'), { type: 'scene', index: 2, to: undefined });
+  assert.deepEqual(cmd('/api/scene/Just%20Chatting/program'), { type: 'scene', name: 'Just Chatting', to: 'program' });
+  assert.deepEqual(cmd('/cueline/transition'), { type: 'transition' });
+  assert.deepEqual(cmd('/cueline/cut'), { type: 'cut' });
+  assert.deepEqual(cmd('/api/studiomode/on'), { type: 'studioMode', on: true });
+  assert.deepEqual(cmd('/cueline/studiomode', 0), { type: 'studioMode', on: false });
   assert.equal(cmd('/api/format-disk'), null);
   assert.equal(cmd('/api/pad/A/0'), null);
 });

@@ -8,6 +8,8 @@
 //   OSC   UDP <oscPort>, address /cueline/<command> (the same commands)
 //
 // Commands: go, stop, panic, pause, resume, next, previous, top, clear,
+//           scene/<number or name> (to preview in studio mode, else to program),
+//           scene/<number or name>/program, transition, cut, studiomode[/on|off],
 //           cue/<number>/start, cue/<number>/standby,
 //           pad/<bank>/<n>[/play|pause|stop|loop|release], pads/stop, pads/fade,
 //           playlist/play|pause|toggle|stop|next|previous, playlist/volume?value=<dB>
@@ -65,6 +67,16 @@ function commandFromPath(parts, value) {
       if (a === 'prev') return { type: 'playlist', op: 'previous' };
       if (a === 'volume' && Number.isFinite(value)) return { type: 'playlistVolume', db: value };
       return null;
+    case 'scene': {
+      if (!a) return null;
+      const n = parseInt(raw[1], 10);
+      const ref = String(n) === raw[1] ? { index: n } : { name: raw[1] };
+      return { type: 'scene', ...ref, to: b === 'program' || b === 'live' ? 'program' : undefined };
+    }
+    case 'transition': return { type: 'transition' };
+    case 'cut': return { type: 'cut' };
+    case 'studiomode':
+      return { type: 'studioMode', on: a === 'on' ? true : a === 'off' ? false : value === 1 ? true : value === 0 ? false : undefined };
     case 'pads':
       if (a === 'stop') return { type: 'padStopAll' };
       if (a === 'fade') return { type: 'padFadeAll' };
@@ -122,7 +134,7 @@ function oscMessages(buf, out = []) {
 function createRemote({ rendererDir, getWindow }) {
   const R = {
     cfg: { enabled: false }, server: null, osc: null, error: null, oscError: null,
-    clients: new Set(), structure: null, structureText: '', live: null,
+    clients: new Set(), structure: null, structureText: '', live: null, frames: {},
   };
 
   const send = (ch, payload) => { const w = getWindow(); if (w && !w.isDestroyed()) w.webContents.send(ch, payload); };
@@ -186,7 +198,7 @@ function createRemote({ rendererDir, getWindow }) {
         if (err) { res.writeHead(404); res.end('Not found'); return; }
         res.writeHead(200, {
           'Content-Type': type, 'Cache-Control': 'no-cache',
-          'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'",
+          'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'",
         });
         res.end(data);
       });
@@ -196,6 +208,15 @@ function createRemote({ rendererDir, getWindow }) {
     if (!pinOk(req, url)) { json(res, 401, { ok: false, error: 'PIN required' }); return; }
 
     if (route === '/api/state') { json(res, 200, { ok: true, ...snapshot() }); return; }
+    // Small JPEG snapshots of the studio's program and preview (a few a second while remotes are open).
+    const fm = /^\/api\/frame\/(program|preview)(?:\.jpg)?$/.exec(route);
+    if (fm) {
+      const f = R.frames[fm[1]];
+      if (!f) { res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); return; }
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'Content-Length': f.length });
+      res.end(f);
+      return;
+    }
     if (route === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
       res.write('retry: 1500\n\n');
@@ -308,7 +329,12 @@ function createRemote({ rendererDir, getWindow }) {
     }
   }
 
-  return { configure, info, setState, stop: stopServers };
+  function setFrame(kind, bytes) {
+    if (kind !== 'program' && kind !== 'preview') return;
+    R.frames[kind] = bytes && bytes.length ? Buffer.from(bytes) : null;
+  }
+
+  return { configure, info, setState, setFrame, stop: stopServers };
 }
 
 module.exports = { createRemote, commandFromPath, oscMessages };

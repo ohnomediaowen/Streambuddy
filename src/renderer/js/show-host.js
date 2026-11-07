@@ -34,6 +34,10 @@ export class ShowHost {
         .filter((s) => s.type !== 'scene' && s.type !== 'unsupported')
         .map((s) => s.name))].sort((a, b) => a.localeCompare(b)),
       hasShowVideo: () => Object.values(app.collection.sources).some((s) => s.type === 'show_video'),
+      // The iPad remote's Scenes page.
+      remoteState: () => app.remoteStudioState(),
+      remoteAction: (a) => app.remoteStudioAction(a),
+      remoteClients: (n) => app.setRemoteClients(n),
     };
   }
 

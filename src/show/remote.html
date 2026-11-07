@@ -19,6 +19,7 @@
     <header class="top">
       <div class="brand"><span class="dot" id="conn" title="Connection"></span><b>Cue Stream</b><span id="show-name" class="show"></span></div>
       <nav class="tabs" id="tabs" role="tablist">
+        <button data-view="scenes" role="tab">Scenes</button>
         <button data-view="list" role="tab">Cue list</button>
         <button data-view="pads" role="tab">Sound pad</button>
         <button data-view="playlist" role="tab">Playlist</button>
@@ -44,6 +45,25 @@
         <div class="active" id="active"></div>
       </div>
       <div class="cues" id="cues" role="list"></div>
+    </section>
+
+    <section id="sc-view" class="sc-view">
+      <div class="sc-monitors" id="sc-monitors">
+        <figure class="sc-mon pvw"><div class="sc-img"><img id="sc-pvw" alt="Preview"></div><figcaption><span class="tag pvw">Preview</span><b id="sc-pvw-name"></b></figcaption></figure>
+        <figure class="sc-mon pgm"><div class="sc-img"><img id="sc-pgm" alt="Program"></div><figcaption><span class="tag pgm">Program</span><b id="sc-pgm-name"></b><span class="sc-onair" id="sc-onair"></span></figcaption></figure>
+      </div>
+      <div class="sc-bar">
+        <button class="sm" id="sc-studio" aria-pressed="false">Studio mode</button>
+        <select class="sm sc-trans" id="sc-trans" aria-label="Transition">
+          <option value="cut">Cut</option><option value="fade">Fade</option><option value="fade_color">Fade to black</option>
+          <option value="slide">Slide</option><option value="wipe">Wipe</option><option value="stinger">Stinger</option>
+        </select>
+        <span class="grow"></span>
+        <button class="sm sc-cut" id="sc-cut">Cut</button>
+        <button class="sc-take" id="sc-take">Transition</button>
+      </div>
+      <div class="sc-hint" id="sc-hint"></div>
+      <div class="sc-grid" id="sc-grid"></div>
     </section>
 
     <section id="pads-view" class="pads-view">
