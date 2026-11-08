@@ -448,6 +448,35 @@ const BUILDERS = {
     pin.maxLength = 12;
     pin.style.width = '110px';
     pin.addEventListener('change', () => setPref('remotePin', pin.value.trim()));
+    // Windows: is the firewall letting the iPad in? One button fixes it (with Windows' admin prompt).
+    function firewallRow() {
+      const status = h('div', 'hint', 'Checking Windows Firewall…');
+      const fix = button('Allow Cue Stream through the firewall', async () => {
+        fix.disabled = true;
+        status.textContent = 'Waiting for Windows… (click Yes on the permission prompt)';
+        const r = await ctx.firewallFix();
+        fix.disabled = false;
+        status.textContent = r.ok ? 'Done: Cue Stream is allowed on every network. Reload the page on the iPad.' : r.error || 'That didn’t work.';
+        if (r.ok) setTimeout(refresh, 800);
+      });
+      const out = row('Windows Firewall', h('div', null, status, fix));
+      out.hidden = true;
+      const refresh = async () => {
+        const st = await ctx.firewallStatus();
+        if (!st || !st.supported) { out.hidden = true; return; }
+        out.hidden = false;
+        if (st.error) { status.textContent = st.error; return; }
+        const pub = (st.networks || []).filter((n) => n.category === 'Public').map((n) => n.alias || n.name);
+        const blocked = (st.block || []).length > 0;
+        const allowedAny = (st.allow || []).some((p) => /Any|All/.test(p)) || ((st.allow || []).join(',').match(/Public/) && (st.allow || []).join(',').match(/Private/));
+        if (blocked) { status.className = 'hint warn'; status.textContent = 'Windows Firewall is BLOCKING Cue Stream (probably from Cancel on Windows’ first prompt). Remotes can’t connect until this is fixed.'; }
+        else if (!allowedAny && pub.length) { status.className = 'hint warn'; status.textContent = `Your connection (${pub.join(', ')}) is a Public network, and Cue Stream isn’t allowed on Public networks, so the iPad can’t connect.`; }
+        else if (!(st.allow || []).length) { status.className = 'hint warn'; status.textContent = 'Cue Stream has no firewall permission yet, so the iPad may not be able to connect.'; }
+        else { status.className = 'hint'; status.textContent = 'Cue Stream is allowed through Windows Firewall.'; }
+      };
+      refresh();
+      return out;
+    }
     body.append(group('Remote control',
       row('Remotes', check('remoteEnabled', 'Let remotes control this computer')),
       row('They can control', seg('remoteScope', [['both', 'Everything'], ['list', 'Cue list only'], ['pads', 'Sound pad and playlist only']])),
@@ -469,6 +498,7 @@ const BUILDERS = {
       body.append(group('iPad',
         row('Open on the iPad', where, 'In Safari on the iPad, type one of these addresses, then Share › Add to Home Screen to get a full-screen Cue Stream remote icon. Use the address on the same network as the iPad.'),
         row('Connected now', h('span', 'hint', `${info.clients || 0} remote${info.clients === 1 ? '' : 's'}`)),
+        firewallRow(),
         row('Refresh', button('Refresh', async () => { await ctx.refreshRemote(); redraw(); })),
         row('Using a cable', h('div', 'hint', 'An iPad on a cable needs a network connection over it: a Lightning (or USB-C) to Ethernet adapter into the same switch works with any iPad. A cellular iPad can also share its connection over the USB cable (Personal Hotspot on, iPad plugged into this computer); its address then appears above. Wi-Fi works too.')),
       ));
