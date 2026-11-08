@@ -59,6 +59,14 @@ contextBridge.exposeInMainWorld('api', {
     command: (id, cmd) => ipcRenderer.send('phones:command', id, cmd),
   },
 
+  titles: {
+    status: () => invoke('titles:status'),
+    connect: (platform, creds) => invoke('titles:connect', platform, creds),
+    cancel: (platform) => invoke('titles:cancel', platform),
+    disconnect: (platform) => invoke('titles:disconnect', platform),
+    apply: (title, platforms) => invoke('titles:apply', title, platforms),
+  },
+
   browser: {
     create: (opts) => invoke('browser:create', opts),
     refresh: (id) => invoke('browser:refresh', id),
@@ -76,6 +84,7 @@ contextBridge.exposeInMainWorld('api', {
     phoneOffer: (fn) => on('phones:offer', fn),
     phoneState: (fn) => on('phones:state', fn),
     phoneGone: (fn) => on('phones:gone', fn),
+    titlesConnected: (fn) => on('titles:connected', fn),
   },
 });
 

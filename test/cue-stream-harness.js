@@ -162,7 +162,7 @@ function check(name, cond, detail = '') {
       exportCollection: async () => null, importNativeCollection: async () => null,
       upsertDestination: async () => state.settings, deleteDestination: async () => state.settings, revealKey: async () => '',
       captureSources: async () => [], askMedia: async () => true, openScreenSettings: async () => {},
-      openFile: async () => null, chooseDir: async () => null, showItem: async () => {}, openExternal: async () => {},
+      openFile: async () => null, chooseDir: async () => null, showItem: async () => {}, openExternal: async (u) => { (window.__opened = window.__opened || []).push(u); },
       findObs: async () => ({ collections: [{ name: 'Main OBS scenes', file: 'a.json', source: 'obs' }], streamlabs: [{ name: 'Streamlabs Gaming', file: 'b.json', source: 'streamlabs' }, { name: 'Podcast', file: 'c.json', source: 'streamlabs' }], baseWidth: 1920, baseHeight: 1080 }), importObs: async () => null,
       out: {
         open: (c) => n('open', c), chunk: (c, sid, buf) => { n('chunk', c, sid, b64(buf)); }, close: (c) => n('close', c),
@@ -177,10 +177,16 @@ function check(name, cond, detail = '') {
         answer: (id, sdp) => n('phones:answer', id, sdp), command: (id, cmd) => { n('phones:command', id, cmd); },
       },
       browser: { create: async () => true, refresh: async () => {}, audio: async () => {}, destroy: async () => {} },
+      titles: {
+        status: async () => window.__titleStatus || { twitch: { connected: false }, youtube: { connected: false } },
+        apply: async (title, platforms) => { (window.__titleCalls = window.__titleCalls || []).push({ title, platforms }); return platforms.map((p) => ({ platform: p, ok: true, message: `${p} title set` })); },
+        connect: async () => ({ userCode: 'ABCD-1234', uri: 'https://www.twitch.tv/activate' }), cancel: async () => ({}), disconnect: async () => ({}),
+      },
       on: {
         status: (fn) => { window.__pushStatus = fn; return () => {}; },
         encoderExit: noop, recordingSaved: noop, browserFrame: noop, browserError: noop, menu: on('menu'),
         phoneOffer: on('phones:offer'), phoneState: on('phones:state'), phoneGone: on('phones:gone'),
+        titlesConnected: on('titles:connected'),
       },
     };
     // The show's bridge (window.cueline in the real app).
@@ -399,6 +405,121 @@ function check(name, cond, detail = '') {
   check('right-click lists every layer under the pointer', menu.length >= 2, menu.join(' | '));
   await page.keyboard.press('Escape'); await page.evaluate(() => document.querySelectorAll('.ctx-menu').forEach((m) => m.remove()));
   await page.evaluate(() => { const app = window.__app; const sc = app.collection.scenes.find((x) => x.id === app.collection.currentSceneId); for (const it of sc.items) it.locked = false; app.commit(); });
+
+  // ---- layer order per canvas: vertical can stack differently from horizontal ----
+  const orders = () => page.evaluate(() => {
+    const app = window.__app;
+    const sc = app.editScene();
+    const nm = (it) => app.collection.sources[it.sourceId].name;
+    const L = (k) => (k === 'vertical' && Array.isArray(sc.vOrder)
+      ? [...sc.vOrder.map((id) => sc.items.find((i) => i.id === id)).filter(Boolean), ...sc.items.filter((i) => !sc.vOrder.includes(i.id))]
+      : sc.items).map(nm);
+    return { h: L('horizontal'), v: L('vertical'), list: [...document.querySelectorAll('#sourceList .row-item .name')].map((e) => e.textContent) };
+  });
+  const o0 = await orders();
+  await page.click('.order-for .ord-vertical');
+  const bottomV = o0.v[0];
+  await page.evaluate((name) => { const app = window.__app; const it = app.editScene().items.find((i) => app.collection.sources[i.sourceId].name === name); app.select(it.id); }, bottomV);
+  await page.click('#srcUp');
+  const o1 = await orders();
+  check('moving a layer on the vertical canvas leaves horizontal alone', o1.v[1] === bottomV && o1.h.join('|') === o0.h.join('|'), `H ${o1.h.join(',')} · V ${o1.v.join(',')}`);
+  check('the Sources list shows the vertical stack when vertical is picked', o1.list.join('|') === [...o1.v].reverse().join('|'));
+  await page.click('.order-for .ord-horizontal');
+  const rows = page.locator('#sourceList .row-item');
+  const nRows = await rows.count();
+  const topName = (await orders()).list[0];
+  await rows.nth(0).dragTo(rows.nth(nRows - 1), { targetPosition: { x: 20, y: 24 } });
+  const o2 = await orders();
+  check('dragging a row in the Sources list restacks the horizontal canvas', o2.h[0] === topName && o2.v.join('|') === o1.v.join('|'), `H ${o2.h.join(',')} · V ${o2.v.join(',')}`);
+  await page.screenshot({ path: path.join(outDir, '1c-layer-order.png') });
+  // Restore the original horizontal order and let vertical follow it again for the rest of the run.
+  await page.evaluate((names) => { const app = window.__app; const sc = app.editScene(); sc.items.sort((a, b) => names.indexOf(app.collection.sources[a.sourceId].name) - names.indexOf(app.collection.sources[b.sourceId].name)); delete sc.vOrder; app.select(null); app.commit(); }, o0.h);
+
+  // ---- copy sources from one scene to another ----
+  const sceneIds = await page.evaluate(() => window.__app.collection.scenes.map((s) => s.id));
+  const homeId = await page.evaluate(() => window.__app.editScene().id);
+  const otherId = sceneIds.find((id) => id !== homeId);
+  const copied = await page.evaluate(() => { const app = window.__app; const it = app.editScene().items.find((i) => app.collection.sources[i.sourceId].type !== 'scene'); app.select(it.id); return { src: it.sourceId, h: it.h }; });
+  await page.locator('#sourceList').click({ position: { x: 5, y: 5 } }).catch(() => {});
+  await page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur());
+  await page.keyboard.press('Control+c');
+  await page.evaluate((id) => window.__app.pickScene(id), otherId);
+  await page.keyboard.press('Control+v');
+  await page.keyboard.press('Control+Shift+v');
+  const pasted = await page.evaluate(({ id, src }) => {
+    const app = window.__app;
+    const sc = app.collection.scenes.find((s) => s.id === id);
+    const same = sc.items.filter((i) => i.sourceId === src);
+    const name = app.collection.sources[src].name;
+    const copies = sc.items.filter((i) => i.sourceId !== src && app.collection.sources[i.sourceId].name.startsWith(name) && app.collection.sources[i.sourceId].type === app.collection.sources[src].type);
+    return { same: same.length, sameBox: same[0] && same[0].h, copies: copies.length, n: sc.items.length };
+  }, { id: otherId, src: copied.src });
+  check('Ctrl+C / Ctrl+V pastes the same source into another scene, at the same place', pasted.same === 1 && pasted.sameBox && Math.round(pasted.sameBox.x) === Math.round(copied.h.x) && Math.round(pasted.sameBox.w) === Math.round(copied.h.w), JSON.stringify(pasted.sameBox && { x: pasted.sameBox.x, w: pasted.sameBox.w }));
+  check('Ctrl+Shift+V pastes a separate copy', pasted.copies === 1);
+  // Copy to several scenes at once from the right-click menu.
+  await page.evaluate((id) => window.__app.pickScene(id), homeId);
+  const third = await page.evaluate(() => {
+    const app = window.__app;
+    const it = app.editScene().items.find((i) => app.collection.sources[i.sourceId].type === 'text' || app.collection.sources[i.sourceId].type === 'image' || app.collection.sources[i.sourceId].type === 'color') || app.editScene().items[0];
+    app.copyToScenesDialog(it);
+    return it.sourceId;
+  });
+  await page.waitForSelector('.modal .scene-picks input');
+  const picks = page.locator('.modal .scene-picks input');
+  const nPicks = await picks.count();
+  for (let i = 0; i < nPicks; i++) await picks.nth(i).check();
+  await page.screenshot({ path: path.join(outDir, '1d-copy-to-scenes.png') });
+  await page.click('.modal .btn-primary');
+  const spread = await page.evaluate((src) => window.__app.collection.scenes.filter((s) => s.items.some((i) => i.sourceId === src)).length, third);
+  check('Copy to other scenes adds it to every scene picked', spread >= Math.min(nPicks + 1, sceneIds.length) - 0, `${spread} scenes`);
+
+  // ---- pop-out program window ----
+  const [pop] = await Promise.all([ctx.waitForEvent('page'), page.click('#btnPopout')]);
+  await pop.waitForTimeout(800);
+  const popInfo = await pop.evaluate(() => {
+    const c = document.querySelector('canvas');
+    if (!c) return null;
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let lit = 0;
+    for (let i = 0; i < d.length; i += 4 * 97) if (d[i] + d[i + 1] + d[i + 2] > 30) lit++;
+    return { w: c.width, h: c.height, lit };
+  });
+  const progSize = await page.evaluate(() => ({ w: window.__app.compositor.canvases.horizontal.width, h: window.__app.compositor.canvases.horizontal.height }));
+  check('Pop out opens a window showing the horizontal program', !!popInfo && popInfo.w === progSize.w && popInfo.h === progSize.h && popInfo.lit > 50, JSON.stringify(popInfo));
+  await pop.screenshot({ path: path.join(outDir, '1e-popout-program.png') });
+  await pop.close();
+
+  // ---- audio inputs: pick them from the mixer ----
+  await page.click('.mixer-add .btn:first-child');
+  await page.waitForSelector('.ctx-menu button');
+  const inputs = await page.$$eval('.ctx-menu button', (bs) => bs.map((b) => b.textContent));
+  await page.click('.ctx-menu button >> nth=0');
+  await page.waitForTimeout(600);
+  const ain = await page.evaluate(() => {
+    const app = window.__app;
+    const s = Object.values(app.collection.sources).filter((x) => x.type === 'audio_in' && x.global).pop();
+    const r = s && app.runtimes.get(s.id);
+    const sel = s && [...document.querySelectorAll('select.ch-device')].find((x) => x.getAttribute('aria-label').startsWith(s.name));
+    return s && { name: s.name, ready: !!(r && r.ready), picker: !!sel, options: sel ? sel.options.length : 0 };
+  });
+  check('Add audio input lists the computer’s inputs and adds one to the mixer', inputs.length >= 1 && !!ain && ain.ready && ain.picker, `${inputs.join(' | ')} → ${JSON.stringify(ain)}`);
+  await page.screenshot({ path: path.join(outDir, '1f-audio-inputs.png') });
+
+  // ---- stream title before going live ----
+  await page.evaluate(() => { window.__titleStatus = { twitch: { connected: false }, youtube: { connected: true, name: 'ONRS' } }; window.__realStart = window.__app.captures.horizontal.startStreaming; const c = window.__app.captures.horizontal; c.startStreaming = async () => { c.want.stream = true; return 2; }; });
+  await page.click('.monitor[data-key="horizontal"] .go-live');
+  await page.waitForSelector('.modal input[aria-label="Stream title"]');
+  await page.fill('.modal input[aria-label="Stream title"]', 'ONRS — Episode 42');
+  const tRows = await page.$$eval('.modal .title-row', (rs) => rs.map((r) => r.textContent));
+  await page.screenshot({ path: path.join(outDir, '1g-stream-title.png') });
+  await page.click('.modal .btn-primary');
+  await page.waitForTimeout(400);
+  const tRes = await page.evaluate(() => ({ calls: window.__titleCalls || [], opened: window.__opened || [], saved: window.__app.settings.streamTitle, live: window.__app.isLive('horizontal') }));
+  check('Go live asks for a title and sets it on connected YouTube', tRes.calls.length === 1 && tRes.calls[0].title === 'ONRS — Episode 42' && tRes.calls[0].platforms.join() === 'youtube' && tRes.live, JSON.stringify(tRes.calls));
+  check('Facebook gets the title copied and Live Producer opened', tRes.opened.some((u) => /facebook\.com\/live\/producer/.test(u)), tRows.join(' | '));
+  await page.evaluate(async () => { const app = window.__app; app.captures.horizontal.want.stream = false; app.captures.horizontal.startStreaming = window.__realStart; app.renderMonitors(); app.renderControls(); });
+  // Cues and the iPad use the saved title without asking.
+  await page.evaluate(() => { window.__titleCalls = []; });
 
   // ---- switching like OBS: transitions, studio mode (preview/program), hotkeys, stinger ----
   const sw = () => page.evaluate(() => {

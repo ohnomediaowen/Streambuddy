@@ -4,6 +4,47 @@ const L = window.SBLayout;
 export const CANVAS_KEYS = ['horizontal', 'vertical'];
 export const T_KEY = { horizontal: 'h', vertical: 'v' };
 
+// Layer order, bottom first. The horizontal canvas stacks a scene's items in list order. The
+// vertical canvas follows the same order until it's reordered on its own: then scene.vOrder holds
+// its item ids (items it doesn't list yet go on top, in list order).
+export function layerOrder(scene, key) {
+  if (!scene) return [];
+  if (key !== 'vertical' || !Array.isArray(scene.vOrder)) return scene.items;
+  const byId = new Map(scene.items.map((it) => [it.id, it]));
+  const out = [];
+  for (const id of scene.vOrder) { const it = byId.get(id); if (it) { out.push(it); byId.delete(id); } }
+  for (const it of scene.items) if (byId.has(it.id)) out.push(it);
+  return out;
+}
+
+// Moves item within key's stack: dir is +1/-1 (one layer), 'top' or 'bottom'. Returns true if it moved.
+export function moveLayer(scene, item, dir, key) {
+  const arr = [...layerOrder(scene, key)];
+  const i = arr.indexOf(item);
+  if (i < 0) return false;
+  let j = dir === 'top' ? arr.length - 1 : dir === 'bottom' ? 0 : i + dir;
+  j = Math.max(0, Math.min(arr.length - 1, j));
+  if (i === j) return false;
+  arr.splice(i, 1);
+  arr.splice(j, 0, item);
+  if (key === 'vertical') scene.vOrder = arr.map((it) => it.id);
+  else {
+    // Keep the vertical canvas where it was if it follows the horizontal order today and the
+    // user has said the two are independent (vOrder exists); otherwise vertical follows along.
+    scene.items = arr;
+  }
+  return true;
+}
+
+// Puts item at index `to` (0 = bottom) of key's stack.
+export function placeLayer(scene, item, to, key) {
+  const arr = layerOrder(scene, key).filter((it) => it !== item);
+  to = Math.max(0, Math.min(arr.length, to));
+  arr.splice(to, 0, item);
+  if (key === 'vertical') scene.vOrder = arr.map((it) => it.id);
+  else scene.items = arr;
+}
+
 export class Compositor {
   constructor({ getCollection, getSettings, runtimes, markDirty, getTakes = () => null, getPreviewId = () => null }) {
     this.getCollection = getCollection;
@@ -290,7 +331,7 @@ export class Compositor {
     const scene = col.scenes.find((s) => s.id === sceneId);
     if (!scene || depth > 4) return;
     const alpha = g.globalAlpha;
-    for (const item of scene.items) {
+    for (const item of layerOrder(scene, key)) {
       const t = this.transform(item, key);
       if (!t || t.visible === false) continue;
       const src = col.sources[item.sourceId];

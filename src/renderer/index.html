@@ -43,6 +43,7 @@
         <h2>Horizontal</h2>
         <span class="dims"></span>
         <span class="spacer"></span>
+        <button class="btn btn-small popout" id="btnPopout" title="Open the horizontal program in its own window (Ctrl+Shift+P). Double-click it for full screen.">Pop out</button>
         <span class="stats" aria-live="polite"></span>
         <button class="btn btn-small rec"></button>
         <button class="btn btn-small go-live">Go live</button>
@@ -78,12 +79,15 @@
     </div>
     <div class="panel panel-sources">
       <div class="panel-head"><h3>Sources</h3><span class="legend"><span class="lg lg-h">H</span><span class="lg lg-v">V</span> show on each canvas</span></div>
+      <div class="order-for" aria-label="Which canvas’s layer order the list shows"></div>
       <ul id="sourceList" class="list" role="listbox" aria-label="Sources in this scene"></ul>
       <div class="panel-tools">
         <button id="srcAdd" class="icon-btn" aria-label="Add source" title="Add source"></button>
         <button id="srcRemove" class="icon-btn" aria-label="Remove source" title="Remove from scene"></button>
         <button id="srcUp" class="icon-btn" aria-label="Move layer up" title="Move up"></button>
         <button id="srcDown" class="icon-btn" aria-label="Move layer down" title="Move down"></button>
+        <button id="srcCopy" class="icon-btn" aria-label="Copy source" title="Copy (Ctrl+C) — then pick another scene and Paste"></button>
+        <button id="srcPaste" class="icon-btn" aria-label="Paste source" title="Paste (Ctrl+V; Ctrl+Shift+V pastes a separate copy)"></button>
         <button id="srcProps" class="icon-btn" aria-label="Source properties" title="Properties"></button>
       </div>
     </div>
