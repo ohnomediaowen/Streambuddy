@@ -2,6 +2,7 @@
 import { h, clear, icon, toast } from './dom.js';
 import { SOURCE_TYPES } from './runtime.js';
 import { CHAT_PLATFORMS } from './chat.js';
+import { titleAccountsBlock } from './titles.js';
 import { qrSvg } from './qr.js';
 
 const L = window.SBLayout;
@@ -475,7 +476,8 @@ export function settingsDialog(app, tab = 'destinations') {
             h('button', { class: 'btn', onClick: () => { closeRef.close(); destinationDialog(app, d); } }, 'Edit')));
         }
         return h('div', { class: 'form' }, list, h('div', { class: 'row' },
-          h('button', { class: 'btn btn-primary', onClick: () => { closeRef.close(); destinationDialog(app, null, 'horizontal'); } }, icon('plus'), ' Add destination')));
+          h('button', { class: 'btn btn-primary', onClick: () => { closeRef.close(); destinationDialog(app, null, 'horizontal'); } }, icon('plus'), ' Add destination')),
+          titleAccountsBlock());
       }
       case 'chat': {
         const list = h('div', { class: 'dest-list' });
@@ -707,6 +709,7 @@ export function contextMenu(x, y, items) {
   document.querySelectorAll('.ctx-menu').forEach((m) => m.remove());
   const menu = h('div', { class: 'ctx-menu', role: 'menu' });
   for (const it of items) {
+    if (!it) continue;
     if (it === '-') { menu.append(h('div', { class: 'ctx-sep', role: 'separator' })); continue; }
     menu.append(h('button', { role: 'menuitem', disabled: it.disabled, onClick: () => { menu.remove(); it.action(); } }, it.label));
   }

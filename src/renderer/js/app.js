@@ -1,12 +1,13 @@
 import { h, $, clear, icon, fmtDuration, toast, mediaUrl, hostVideo } from './dom.js';
 import { AudioEngine } from './audio.js';
 import { RuntimeManager, SOURCE_TYPES } from './runtime.js';
-import { Compositor, CANVAS_KEYS } from './compositor.js';
+import { Compositor, CANVAS_KEYS, layerOrder, moveLayer, placeLayer } from './compositor.js';
 import { CaptureController } from './capture.js';
 import { PreviewEditor } from './editor.js';
 import { ChatManager } from './chat.js';
 import { ShowHost } from './show-host.js';
 import { PhoneManager } from './phones.js';
+import { goLiveDialog, applySavedTitle } from './titles.js';
 import {
   sourceProperties, transformDialog, destinationDialog, settingsDialog, obsImportDialog,
   confirmDialog, promptDialog, contextMenu, phonesDialog, stingerDialog, hotkeyDialog, keyCombo, modal,
@@ -246,6 +247,7 @@ class App {
     if (this.activeCanvas === k) return;
     this.activeCanvas = k;
     document.querySelectorAll('.monitor').forEach((m) => m.classList.toggle('active', m.dataset.key === k));
+    this.renderSources();
   }
 
   openSettings(tab) { settingsDialog(this, tab); }
@@ -302,9 +304,12 @@ class App {
     const id = L.uid('scene');
     const name = `${sc.name} copy`;
     this.collection.sources[id] = { id, name, type: 'scene', settings: {} };
-    const items = sc.items.map((it) => ({ ...JSON.parse(JSON.stringify(it)), id: L.uid('item') }));
+    const ids = new Map();
+    const items = sc.items.map((it) => { const nid = L.uid('item'); ids.set(it.id, nid); return { ...JSON.parse(JSON.stringify(it)), id: nid }; });
     const idx = this.collection.scenes.indexOf(sc);
-    this.collection.scenes.splice(idx + 1, 0, { id, name, items });
+    const copy = { id, name, items };
+    if (Array.isArray(sc.vOrder)) copy.vOrder = sc.vOrder.map((x) => ids.get(x)).filter(Boolean);
+    this.collection.scenes.splice(idx + 1, 0, copy);
     this.commit();
   }
 
@@ -673,20 +678,126 @@ class App {
   async removeItem(item) {
     const sc = this.editScene();
     sc.items = sc.items.filter((i) => i !== item);
+    if (Array.isArray(sc.vOrder)) sc.vOrder = sc.vOrder.filter((x) => x !== item.id);
     if (this.selectedId === item.id) this.selectedId = null;
     this.gcSources();
     this.commit();
   }
 
-  moveItem(item, dir) {
-    const arr = this.editScene().items;
-    const i = arr.indexOf(item);
-    let j = dir === 'top' ? arr.length - 1 : dir === 'bottom' ? 0 : i + dir;
-    j = Math.max(0, Math.min(arr.length - 1, j));
-    if (i === j) return;
-    arr.splice(i, 1);
-    arr.splice(j, 0, item);
+  // Layer order is per canvas: moving on the vertical canvas leaves the horizontal one alone and
+  // vice versa (once the vertical has its own order).
+  moveItem(item, dir, key = this.activeCanvas) {
+    if (moveLayer(this.editScene(), item, dir, key)) this.commit();
+  }
+
+  // Vertical canvas: give it its own order (a copy of horizontal) or drop it to follow horizontal.
+  setIndependentOrder(on) {
+    const sc = this.editScene();
+    if (on) sc.vOrder = layerOrder(sc, 'vertical').map((it) => it.id);
+    else delete sc.vOrder;
     this.commit();
+  }
+
+  // ---------- pop-out program monitor ----------
+  // A separate window with the horizontal program (what's going out, transitions and video pads
+  // included). Put it on another screen; double-click or F11 for full screen, Esc to leave it.
+  popoutProgram() {
+    const pw = this.popout;
+    if (pw && !pw.closed) { pw.focus(); return; }
+    const w = window.open('about:blank', 'cs-program', 'width=960,height=540');
+    if (!w) { toast('Couldn’t open the program window.', 'error'); return; }
+    this.popout = w;
+    const setup = () => {
+      const d = w.document;
+      d.title = 'Cue Stream — Program';
+      d.head.append(Object.assign(d.createElement('style'), { textContent: 'html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none}body:hover{cursor:default}canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}.tip{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);font:13px system-ui,sans-serif;color:#ccc;background:rgba(0,0,0,.6);padding:6px 12px;border-radius:6px;transition:opacity .6s;pointer-events:none}' }));
+      const c = d.createElement('canvas');
+      const tip = Object.assign(d.createElement('div'), { className: 'tip', textContent: 'Double-click for full screen' });
+      d.body.append(c, tip);
+      setTimeout(() => { tip.style.opacity = '0'; }, 3000);
+      const g = c.getContext('2d', { alpha: false });
+      const prog = this.compositor.canvases.horizontal;
+      const full = () => { if (d.fullscreenElement) d.exitFullscreen(); else d.documentElement.requestFullscreen().catch(() => {}); };
+      d.addEventListener('dblclick', full);
+      d.addEventListener('keydown', (e) => { if (e.key === 'F11' || (e.key === 'f' && !e.ctrlKey && !e.metaKey)) { e.preventDefault(); full(); } });
+      const off = this.compositor.onComposited(() => {
+        if (w.closed) { off(); this.popout = null; return; }
+        if (c.width !== prog.width || c.height !== prog.height) { c.width = prog.width; c.height = prog.height; }
+        g.drawImage(prog, 0, 0);
+      });
+      w.addEventListener('beforeunload', () => { off(); this.popout = null; });
+    };
+    if (w.document && w.document.readyState === 'complete') setup();
+    else w.addEventListener('load', setup, { once: true });
+  }
+
+  // ---------- copy sources between scenes ----------
+  copyItems(items) {
+    const list = (items || []).filter(Boolean);
+    if (!list.length) return;
+    this.clip = list.map((it) => JSON.parse(JSON.stringify(it)));
+    toast(list.length === 1 ? `Copied ${this.collection.sources[list[0].sourceId]?.name || 'source'} — pick a scene and Paste` : `Copied ${list.length} sources`, 'info', 2500);
+    this.renderSources();
+  }
+
+  // mode 'reference': the same source (one camera, one text — edit it once, changes everywhere).
+  // mode 'duplicate': an independent copy of the source with its own settings.
+  // Position and size on both canvases come along either way.
+  pasteItems(mode = 'reference', scene = this.editScene()) {
+    if (!this.clip || !this.clip.length || !scene) return 0;
+    let n = 0, skipped = 0, last = null;
+    for (const it of this.clip) {
+      const src = this.collection.sources[it.sourceId];
+      if (!src) continue;
+      if (src.type === 'scene' && src.id === scene.id) { skipped++; continue; }
+      let useSrc = src;
+      if (mode === 'duplicate' && src.type !== 'scene') {
+        useSrc = { ...JSON.parse(JSON.stringify(src)), id: L.uid('src'), name: this.uniqueName(src.name) };
+        delete useSrc.needsSetup;
+        this.collection.sources[useSrc.id] = useSrc;
+        this.runtimes.ensure(useSrc);
+      } else if (scene.items.some((x) => x.sourceId === src.id)) { skipped++; continue; }
+      const item = { ...JSON.parse(JSON.stringify(it)), id: L.uid('item'), sourceId: useSrc.id };
+      scene.items.push(item);
+      if (Array.isArray(scene.vOrder)) scene.vOrder.push(item.id);
+      last = item; n++;
+    }
+    if (scene === this.editScene() && last) this.selectedId = last.id;
+    if (n) this.commit();
+    if (skipped && mode === 'reference') toast(`${skipped} already in “${scene.name}” — use Paste as a copy to add another`, 'info', 5000);
+    return n;
+  }
+
+  copyToScenesDialog(item) {
+    const src = this.collection.sources[item.sourceId];
+    const here = this.editScene();
+    const others = this.collection.scenes.filter((sc) => sc !== here && !(src.type === 'scene' && sc.id === src.id));
+    if (!others.length) { toast('Make another scene first.'); return; }
+    const pick = new Set();
+    let mode = 'reference';
+    const body = h('div', { class: 'form' },
+      h('p', null, `Add ${src.name} to:`),
+      h('div', { class: 'scene-picks' }, others.map((sc) => h('label', { class: 'check' },
+        h('input', { type: 'checkbox', onChange: (e) => { if (e.target.checked) pick.add(sc); else pick.delete(sc); } }), h('span', null, sc.name)))),
+      h('fieldset', { class: 'radio-set' }, h('legend', null, 'As'),
+        h('label', { class: 'check' }, h('input', { type: 'radio', name: 'copyMode', checked: true, onChange: () => { mode = 'reference'; } }), h('span', null, 'The same source — change it once, it changes in every scene')),
+        h('label', { class: 'check' }, h('input', { type: 'radio', name: 'copyMode', onChange: () => { mode = 'duplicate'; } }), h('span', null, 'A separate copy — edit each one on its own'))),
+      h('p', { class: 'field-hint' }, 'Its position and size on both canvases come along.'));
+    modal({
+      title: `Copy ${src.name} to other scenes`, body,
+      actions: [
+        { label: 'Cancel', onClick: (c) => c() },
+        { label: 'Copy', primary: true, onClick: (c) => {
+          const keep = this.clip;
+          this.clip = [JSON.parse(JSON.stringify(item))];
+          let n = 0;
+          for (const sc of pick) n += this.pasteItems(mode, sc);
+          this.clip = keep;
+          if (n) toast(`Added to ${n} scene${n === 1 ? '' : 's'}`, 'ok');
+          c();
+        } },
+      ],
+    });
   }
 
   setItemBox(item, key, mode) {
@@ -742,8 +853,18 @@ class App {
         ? { label: 'Copy layout from horizontal', disabled: !isVisual, action: () => this.copyLayout(item, 'vertical') }
         : { label: 'Copy layout from vertical', disabled: !isVisual, action: () => this.copyLayout(item, 'horizontal') },
       '-',
-      { label: 'Bring to front', action: () => this.moveItem(item, 'top') },
-      { label: 'Send to back', action: () => this.moveItem(item, 'bottom') },
+      { label: `Bring to front (${key})`, action: () => this.moveItem(item, 'top', key) },
+      { label: `Bring forward (${key})`, action: () => this.moveItem(item, 1, key) },
+      { label: `Send backward (${key})`, action: () => this.moveItem(item, -1, key) },
+      { label: `Send to back (${key})`, action: () => this.moveItem(item, 'bottom', key) },
+      key === 'vertical' && Array.isArray(this.editScene().vOrder)
+        ? { label: 'Use the horizontal layer order', action: () => this.setIndependentOrder(false) }
+        : null,
+      '-',
+      { label: 'Copy', action: () => this.copyItems([item]) },
+      { label: 'Paste', disabled: !this.clip, action: () => this.pasteItems('reference') },
+      { label: 'Paste as a copy', disabled: !this.clip, action: () => this.pasteItems('duplicate') },
+      { label: 'Copy to other scenes…', action: () => this.copyToScenesDialog(item) },
       { label: item.locked ? 'Unlock' : 'Lock', action: () => { item.locked = !item.locked; this.commit(); } },
       '-',
       { label: 'Remove from scene', action: () => this.removeItem(item) },
@@ -753,13 +874,19 @@ class App {
   // ---------- going live ----------
   destsFor(key) { return this.settings.destinations.filter((d) => d.canvas === key); }
 
-  async goLive(key) {
+  // opts.ask: show the title box first (Go live buttons). From cues, the iPad and the Deck the
+  // saved title is applied without asking. opts.titled: the caller already handled the title.
+  async goLive(key, opts = {}) {
     if (!this.ffmpegOk) { toast('FFmpeg is unavailable, so streaming is disabled.', 'error'); return; }
     const enabled = this.destsFor(key).filter((d) => d.enabled !== false && d.hasKey);
     if (!enabled.length) {
       toast(`Add a destination for the ${key} canvas first.`);
       destinationDialog(this, null, key);
       return;
+    }
+    if (!opts.titled) {
+      if (opts.ask && this.settings.askTitle !== false) { if (!(await goLiveDialog(this, [key]))) return; }
+      else applySavedTitle(this, [key]);
     }
     this.audio.resume();
     const firstLive = !CANVAS_KEYS.some((k) => this.isLive(k));
@@ -783,12 +910,14 @@ class App {
   isLive(key) { return this.captures[key].want.stream; }
   isRecording(key) { return this.captures[key].want.record; }
 
-  async goLiveAll() {
+  async goLiveAll(opts = {}) {
     const keys = CANVAS_KEYS.filter((k) => this.destsFor(k).some((d) => d.enabled !== false && d.hasKey));
     if (!keys.length) { toast('Add a destination to go live.'); settingsDialog(this, 'destinations'); return; }
     if (keys.some((k) => this.isLive(k))) { for (const k of CANVAS_KEYS) if (this.isLive(k)) await this.stopLive(k); return; }
+    if (opts.ask && this.settings.askTitle !== false) { if (!(await goLiveDialog(this, keys))) return; }
+    else applySavedTitle(this, keys);
     this.goingLiveAll = true;
-    try { for (const k of keys) await this.goLive(k); } finally { this.goingLiveAll = false; }
+    try { for (const k of keys) await this.goLive(k, { titled: true }); } finally { this.goingLiveAll = false; }
   }
 
   async toggleRecord(key) {
@@ -841,18 +970,28 @@ class App {
     $('#srcRemove').addEventListener('click', () => { const it = this.selectedItem(); if (it) this.removeItem(it); });
     $('#srcUp').addEventListener('click', () => { const it = this.selectedItem(); if (it) this.moveItem(it, 1); });
     $('#srcDown').addEventListener('click', () => { const it = this.selectedItem(); if (it) this.moveItem(it, -1); });
+    $('#btnPopout').prepend(icon('popout', 14), ' ');
+    $('#btnPopout').addEventListener('click', () => this.popoutProgram());
+    $('#srcCopy').addEventListener('click', () => { const it = this.selectedItem(); if (it) this.copyItems([it]); });
+    $('#srcPaste').addEventListener('click', (e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      contextMenu(r.left, r.bottom + 4, [
+        { label: 'Paste (same source)', action: () => this.pasteItems('reference') },
+        { label: 'Paste as a copy', action: () => this.pasteItems('duplicate') },
+      ]);
+    });
     $('#srcProps').addEventListener('click', () => { const it = this.selectedItem(); if (it) this.openItemProperties(it); });
     $('#sceneAdd').addEventListener('click', () => this.addScene());
     $('#sceneRemove').addEventListener('click', () => this.removeScene(this.editScene()));
     $('#sceneUp').addEventListener('click', () => this.moveScene(this.editScene(), -1));
     $('#sceneDown').addEventListener('click', () => this.moveScene(this.editScene(), 1));
     this.bindSwitcher();
-    $('#btnLiveAll').addEventListener('click', () => this.goLiveAll());
+    $('#btnLiveAll').addEventListener('click', () => this.goLiveAll({ ask: true }));
     $('#btnDiag').addEventListener('click', () => this.videoDiagnostics());
     $('#btnRecAll').addEventListener('click', () => this.recordAll());
     for (const k of CANVAS_KEYS) {
       const m = $(`.monitor[data-key="${k}"]`);
-      m.querySelector('.go-live').addEventListener('click', () => (this.isLive(k) ? this.stopLive(k) : this.goLive(k)));
+      m.querySelector('.go-live').addEventListener('click', () => (this.isLive(k) ? this.stopLive(k) : this.goLive(k, { ask: true })));
       m.querySelector('.rec').addEventListener('click', () => this.toggleRecord(k));
       m.addEventListener('pointerdown', () => this.setActiveCanvas(k));
     }
@@ -877,6 +1016,15 @@ class App {
       e.preventDefault();
       this.transition(e.shiftKey ? 'cut' : null);
       return;
+    }
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && !e.altKey) {
+      const k = e.key.toLowerCase();
+      if (k === 'c' && it) { e.preventDefault(); this.copyItems([it]); return; }
+      if (k === 'v' && this.clip) { e.preventDefault(); this.pasteItems(e.shiftKey ? 'duplicate' : 'reference'); return; }
+      if (k === 'd' && it) { e.preventDefault(); this.copyItems([it]); this.pasteItems('duplicate'); return; }
+      if (e.key === ']' && it) { e.preventDefault(); this.moveItem(it, e.shiftKey ? 'top' : 1); return; }
+      if (e.key === '[' && it) { e.preventDefault(); this.moveItem(it, e.shiftKey ? 'bottom' : -1); return; }
     }
     switch (e.key) {
       case 'Delete': case 'Backspace': if (it) { e.preventDefault(); this.removeItem(it); } break;
@@ -904,7 +1052,8 @@ class App {
     if (cmd === 'show-settings') this.showHost.openSettings();
     if (cmd === 'studio-tab') this.setTab('studio');
     if (cmd === 'show-tab') this.setTab('show');
-    if (cmd === 'live-all') this.goLiveAll();
+    if (cmd === 'live-all') this.goLiveAll({ ask: true });
+    if (cmd === 'popout-program') this.popoutProgram();
     if (cmd === 'record-all') this.recordAll();
     if (cmd === 'phones') phonesDialog(this);
     if (cmd === 'export') window.api.exportCollection().then((f) => f && toast(`Exported to ${f}`, 'ok'));
@@ -947,6 +1096,7 @@ class App {
             { label: 'Rename…', action: () => this.renameScene(sc) },
             { label: sc.hotkey ? `Hotkey: ${sc.hotkey}…` : 'Set hotkey…', action: () => this.setSceneHotkey(sc) },
             { label: 'Duplicate', action: () => this.duplicateScene(sc) },
+            { label: 'Paste copied source here', disabled: !this.clip, action: () => { const n = this.pasteItems('reference', sc); if (n) toast(`Pasted into ${sc.name}`, 'ok'); } },
             '-',
             { label: 'Delete', action: () => this.removeScene(sc) },
           ]);
@@ -968,7 +1118,24 @@ class App {
     if (!sc.items.length) {
       ul.append(h('li', { class: 'empty' }, h('p', null, 'This scene is empty.'), h('button', { class: 'btn btn-small', onClick: (e) => { const r = e.currentTarget.getBoundingClientRect(); this.addSourceMenu(r.left, r.bottom + 4); } }, icon('plus'), ' Add a source')));
     }
-    for (const it of [...sc.items].reverse()) {
+    // The list is in the active canvas's stacking order, top layer first. Click the H/V canvas to
+    // switch which order you're editing; drag rows to restack.
+    const key = this.activeCanvas;
+    const own = key === 'vertical' && Array.isArray(sc.vOrder);
+    const lg = $('.panel-sources .order-for');
+    if (lg) {
+      clear(lg).append(...[
+        h('span', { class: 'muted' }, 'Layer order: '),
+        ...CANVAS_KEYS.map((k) => h('button', { class: `ord-btn ord-${k}` + (k === key ? ' on' : ''), 'aria-pressed': String(k === key), title: `Show and edit the ${k} canvas’s layer order`, onClick: () => this.setActiveCanvas(k) }, k === 'horizontal' ? 'Horizontal' : 'Vertical')),
+        key === 'vertical' ? h('label', { class: 'check small', title: 'Stack layers differently on the vertical canvas' },
+          h('input', { type: 'checkbox', checked: own, onChange: (e) => this.setIndependentOrder(e.target.checked) }), h('span', null, 'own order')) : null].filter(Boolean));
+    }
+    const stack = layerOrder(sc, key);
+    const dropAt = (li, e) => {
+      const r = li.getBoundingClientRect();
+      return e.clientY < r.top + r.height / 2 ? 'above' : 'below';
+    };
+    for (const it of [...stack].reverse()) {
       const src = this.collection.sources[it.sourceId];
       if (!src) continue;
       const rt = this.runtimes.get(src.id);
@@ -996,6 +1163,26 @@ class App {
         onDblclick: () => this.openItemProperties(it),
         onKeydown: (e) => { if (e.key === 'Enter') this.openItemProperties(it); },
         onContextmenu: (e) => { e.preventDefault(); this.select(it.id); this.itemContextMenu(it, e.clientX, e.clientY); },
+        draggable: true,
+        onDragstart: (e) => { this._dragItem = it; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', it.id); e.currentTarget.classList.add('dragging'); },
+        onDragend: (e) => { this._dragItem = null; e.currentTarget.classList.remove('dragging'); ul.querySelectorAll('.drop-above,.drop-below').forEach((x) => x.classList.remove('drop-above', 'drop-below')); },
+        onDragover: (e) => {
+          if (!this._dragItem || this._dragItem === it) return;
+          e.preventDefault();
+          const li = e.currentTarget, w = dropAt(li, e);
+          li.classList.toggle('drop-above', w === 'above'); li.classList.toggle('drop-below', w === 'below');
+        },
+        onDragleave: (e) => e.currentTarget.classList.remove('drop-above', 'drop-below'),
+        onDrop: (e) => {
+          const moving = this._dragItem;
+          if (!moving || moving === it) return;
+          e.preventDefault();
+          // The list is top-first, so "above" in the list means higher in the stack.
+          const rest = stack.filter((x) => x !== moving);
+          const idx = rest.indexOf(it) + (dropAt(e.currentTarget, e) === 'above' ? 1 : 0);
+          placeLayer(sc, moving, idx, key);
+          this.commit();
+        },
       },
       h('span', { class: 'src-icon' }, icon(SOURCE_TYPES[src.type] ? SOURCE_TYPES[src.type].icon : 'question', 14)),
       h('span', { class: 'name' }, src.name),
@@ -1005,7 +1192,9 @@ class App {
       h('button', { class: 'icon-btn' + (it.locked ? ' on' : ''), 'aria-label': it.locked ? 'Unlock' : 'Lock', title: it.locked ? 'Unlock' : 'Lock', onClick: (e) => { e.stopPropagation(); it.locked = !it.locked; this.commit(); } }, icon(it.locked ? 'lock' : 'unlock', 14))));
     }
     const sel = this.selectedItem();
-    for (const id of ['srcRemove', 'srcUp', 'srcDown', 'srcProps']) $('#' + id).disabled = !sel;
+    for (const id of ['srcRemove', 'srcUp', 'srcDown', 'srcProps', 'srcCopy']) $('#' + id).disabled = !sel;
+    const paste = $('#srcPaste');
+    if (paste) paste.disabled = !this.clip;
   }
 
   mixerChannels() {
@@ -1030,22 +1219,30 @@ class App {
     for (const src of Object.values(this.collection.sources)) {
       this.audio.setLevel(src.id, { volume: src.volume ?? 1, muted: !!src.muted, live: liveIds.has(src.id), monitor: !!src.monitor });
     }
-    if (!chans.length) {
-      host.append(h('p', { class: 'muted empty-note' }, 'No audio in this scene. Add a microphone or desktop audio source.'));
-      return;
-    }
+    if (!chans.length) host.append(h('p', { class: 'muted empty-note' }, 'No audio in this scene yet. Add an audio input below.'));
+    const devs = this.audioInputs || [];
+    if (!this.audioInputs) this.refreshAudioInputs();
     for (const { src } of chans) {
       const vol = src.volume ?? 1;
       const db = vol > 0 ? (20 * Math.log10(vol)).toFixed(1) : '-∞';
       const dbLabel = h('span', { class: 'db' }, `${db} dB`);
       const meter = h('canvas', { class: 'meter', width: 300, height: 8, dataset: { id: src.id } });
       const rt = this.runtimes.get(src.id);
-      host.append(h('div', { class: 'channel' + (src.muted ? ' muted-ch' : '') },
+      host.append(h('div', { class: 'channel' + (src.muted ? ' muted-ch' : ''), onContextmenu: (e) => {
+        e.preventDefault();
+        const inAny = this.collection.scenes.some((sc) => sc.items.some((i) => i.sourceId === src.id));
+        contextMenu(e.clientX, e.clientY, [
+          { label: 'Properties…', action: () => this.openItemProperties({ sourceId: src.id }) },
+          { label: src.global ? 'Only in scenes it’s added to' : 'Always on (every scene)', action: () => { src.global = !src.global; this.commit(); } },
+          { label: 'Remove from the mixer', disabled: inAny && !src.global, action: () => { if (inAny) src.global = false; else { delete this.collection.sources[src.id]; this.runtimes.remove(src.id); } this.commit(); } },
+        ]);
+      } },
         h('div', { class: 'ch-head' },
           h('span', { class: 'name', title: rt && rt.status ? rt.status : src.name }, src.name),
           src.global ? h('span', { class: 'pill' }, 'always on') : null,
           rt && rt.status && !rt.ready ? h('span', { class: 'warn', title: rt.status }, icon('warn', 13)) : null,
           dbLabel),
+        src.type === 'audio_in' ? this.inputPicker(src, devs) : null,
         meter,
         h('div', { class: 'ch-controls' },
           h('input', { type: 'range', min: 0, max: 1.5, step: 0.01, value: vol, 'aria-label': `${src.name} volume`, onInput: (e) => {
@@ -1057,6 +1254,63 @@ class App {
           h('button', { class: 'icon-btn' + (src.muted ? ' danger' : ''), 'aria-label': src.muted ? `Unmute ${src.name}` : `Mute ${src.name}`, 'aria-pressed': String(!!src.muted), title: src.muted ? 'Unmute' : 'Mute', onClick: () => { src.muted = !src.muted; this.commit(); } }, icon(src.muted ? 'mute' : 'speaker', 14)),
           h('button', { class: 'icon-btn' + (src.monitor ? ' on' : ''), 'aria-label': `Monitor ${src.name}`, 'aria-pressed': String(!!src.monitor), title: 'Hear this source (monitoring)', onClick: () => { src.monitor = !src.monitor; this.commit(); } }, icon('headphones', 14)))));
     }
+    host.append(h('div', { class: 'mixer-add' },
+      h('button', { class: 'btn btn-small', onClick: (e) => { const r = e.currentTarget.getBoundingClientRect(); this.addAudioInputMenu(r.left, r.top); } }, icon('plus', 14), ' Add audio input'),
+      h('button', { class: 'btn btn-small', title: 'Capture what this computer plays', onClick: () => this.addAudioSource('audio_out') }, icon('desktopAudio', 14), ' Desktop audio')));
+  }
+
+  // Microphones, interfaces, mixers, capture-card audio, loopback devices (BlackHole, VB-Cable).
+  async refreshAudioInputs() {
+    if (this._ain) return this._ain;
+    this._ain = (async () => {
+      try {
+        await window.api.askMedia('microphone');
+        let ds = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
+        if (ds.length && !ds[0].label) {
+          try { const st = await navigator.mediaDevices.getUserMedia({ audio: true }); st.getTracks().forEach((t) => t.stop()); } catch (e) { /* no permission */ }
+          ds = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
+        }
+        this.audioInputs = ds.filter((d) => d.deviceId !== 'communications').map((d, i) => ({ id: d.deviceId, label: d.label || `Input ${i + 1}` }));
+      } catch (e) { this.audioInputs = []; }
+      if (!this._ainWatch) { this._ainWatch = true; navigator.mediaDevices.addEventListener('devicechange', () => { this._ain = null; this.refreshAudioInputs(); }); }
+      this._ain = null;
+      this.scheduleRender();
+      return this.audioInputs;
+    })();
+    return this._ain;
+  }
+
+  inputPicker(src, devs) {
+    const cur = (src.settings || {}).deviceId;
+    const list = devs.length ? devs : [{ id: cur || '', label: (src.settings || {}).label || 'Default input' }];
+    return h('select', { class: 'ch-device', 'aria-label': `${src.name} input device`, title: 'Which input this channel listens to',
+      onChange: (e) => {
+        const d = list.find((x) => x.id === e.target.value);
+        src.settings = { ...(src.settings || {}), deviceId: d.id, label: d.label };
+        delete src.needsSetup;
+        this.runtimes.reload(src);
+        this.commit();
+      } }, list.map((d) => h('option', { value: d.id, selected: d.id === cur }, d.label)));
+  }
+
+  async addAudioInputMenu(x, y) {
+    const devs = await this.refreshAudioInputs();
+    if (!devs.length) { toast('No audio inputs found. Plug one in, or allow microphone access in your system settings.', 'error', 7000); return; }
+    const used = new Set(Object.values(this.collection.sources).filter((s) => s.type === 'audio_in').map((s) => (s.settings || {}).deviceId));
+    contextMenu(x, Math.max(8, y - 30 * Math.min(devs.length, 12) - 10), devs.map((d) => ({
+      label: (used.has(d.id) ? '✓ ' : '') + d.label,
+      action: () => this.addAudioSource('audio_in', d),
+    })));
+  }
+
+  // New audio sources from the mixer are always on (every scene), like OBS's Mic/Aux.
+  addAudioSource(type, dev) {
+    const label = dev ? dev.label.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)$/i, '').replace(/^Default - /, '') : 'Desktop audio';
+    const src = { id: L.uid('src'), name: this.uniqueName(label), type, settings: dev ? { deviceId: dev.id, label: dev.label } : {}, volume: 1, muted: false, global: true };
+    this.collection.sources[src.id] = src;
+    this.runtimes.ensure(src);
+    this.commit();
+    toast(`${src.name} added to the mixer (on in every scene — untick “Always on” in its properties to limit it)`, 'ok', 5000);
   }
 
   meterLoop() {

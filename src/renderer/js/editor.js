@@ -1,7 +1,7 @@
 // Direct manipulation on the previews: select, move, resize items.
 // The horizontal preview edits horizontal layout; the vertical preview edits
 // the vertical layout of the same items.
-import { T_KEY } from './compositor.js';
+import { T_KEY, layerOrder } from './compositor.js';
 
 const HANDLE = 7; // px on screen
 const SNAP = 8; // px on screen
@@ -55,9 +55,9 @@ export class PreviewEditor {
     return { x: (e.clientX - r.left) / this.scale, y: (e.clientY - r.top) / this.scale };
   }
 
+  // In this canvas's stacking order, bottom first.
   items() {
-    const scene = this.app.editScene();
-    return scene ? scene.items : [];
+    return layerOrder(this.app.editScene(), this.key);
   }
 
   tOf(item) {

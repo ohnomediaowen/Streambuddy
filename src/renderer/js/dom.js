@@ -47,6 +47,8 @@ const ICONS = {
   refresh: 'M13 3v3.5H9.5M13 6.5A5.5 5.5 0 1 0 13.5 9',
   close: 'M4 4l8 8M12 4l-8 8',
   copy: 'M5.5 5.5h8v8h-8zM2.5 10.5v-8h8',
+  paste: 'M5 2.5h6v2H5zM4 3.5H2.5v11h11v-11H12M5.5 8.5h5M5.5 11h5',
+  popout: 'M9 2.5h4.5V7M13.5 2.5L7.5 8.5M11.5 9.5v4h-9v-9h4',
   import: 'M8 2v8M5 7l3 3 3-3M2.5 11v2.5h11V11',
   screen: 'M1.5 3h13v8.5h-13zM5.5 14h5M8 11.5V14',
   camera: 'M1.5 4.5h9v7h-9zM10.5 7l4-2v6l-4-2',

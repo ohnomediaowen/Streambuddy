@@ -13,6 +13,7 @@ const { extractZip } = require('./show/zip.cjs');
 const { BrowserSources } = require('./browserSources');
 const show = require('./show/index.cjs');
 const { PhoneCams } = require('./phones');
+const { Titles } = require('./titles');
 
 const SRC_ROOT = path.join(__dirname, '..'); // .../src
 const isMac = process.platform === 'darwin';
@@ -51,6 +52,7 @@ app.on('open-file', (event, filePath) => {
 });
 
 let win = null;
+let titles = null;
 let store = null;
 let outputs = null;
 let browsers = null;
@@ -142,9 +144,21 @@ function createWindow() {
   show.attachWindow(win);
   if (pendingShow) { show.openPath(pendingShow); pendingShow = null; }
   win.loadURL('sb://app/renderer/index.html');
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  win.webContents.setWindowOpenHandler(({ url, frameName }) => {
+    // The pop-out program monitor: a blank window the studio draws the program canvas into.
+    if (frameName === 'cs-program' && url === 'about:blank') {
+      return { action: 'allow', overrideBrowserWindowOptions: { width: 960, height: 574, minWidth: 320, minHeight: 200, title: 'Cue Stream — Program', backgroundColor: '#000000', autoHideMenuBar: true, show: true } };
+    }
     if (/^https?:/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
+  });
+  win.webContents.on('did-create-window', (child, { frameName }) => {
+    if (frameName !== 'cs-program') return;
+    child.setMenuBarVisibility(false);
+    child.webContents.on('will-navigate', (e) => e.preventDefault());
+    const closeChild = () => { if (!child.isDestroyed()) child.destroy(); };
+    win.once('closed', closeChild);
+    child.on('closed', () => { if (!win.isDestroyed()) win.removeListener('closed', closeChild); });
   });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('sb://app/')) e.preventDefault(); });
   win.on('close', (e) => {
@@ -277,6 +291,8 @@ function buildMenu() {
         { label: 'Show', accelerator: 'CmdOrCtrl+Alt+2', click: send('show-tab') },
         { type: 'separator' },
         ...showView,
+        { type: 'separator' },
+        { label: 'Pop Out Program (Horizontal)', accelerator: 'CmdOrCtrl+Shift+P', click: send('popout-program') },
         { type: 'separator' },
         { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' },
         { role: 'togglefullscreen' },
@@ -466,6 +482,16 @@ function registerIpc() {
   });
 
   // ---- chat ----
+  ipcMain.handle('titles:status', () => titles.status());
+  ipcMain.handle('titles:connect', async (_e, platform, creds = {}) => {
+    const done = (r) => sendToUI('titles:connected', { platform, ...r, status: titles.status() });
+    if (platform === 'twitch') return titles.connectTwitch(creds.clientId, done);
+    if (platform === 'youtube') return titles.connectYouTube(creds.clientId, creds.secret, done);
+    throw new Error('Unknown platform');
+  });
+  ipcMain.handle('titles:cancel', (_e, platform) => { titles.cancel(platform); return titles.status(); });
+  ipcMain.handle('titles:disconnect', (_e, platform) => titles.disconnect(platform));
+  ipcMain.handle('titles:apply', (_e, title, platforms) => titles.apply(String(title || ''), platforms || []));
   ipcMain.handle('chat:resolveYouTube', (_e, input) => resolveYouTubeLive(input));
   ipcMain.handle('chat:announce', async (_e, webhook, text) => {
     if (!/^https:\/\/(?:\w+\.)?(discord|discordapp)\.com\/api\/webhooks\//.test(webhook)) throw new Error('That isn’t a Discord webhook URL');
@@ -495,6 +521,7 @@ app.whenReady().then(() => {
   migrateFromStreamBuddy();
   store = new Store({ dir: app.getPath('userData'), videosDir: app.getPath('videos'), safeStorage });
   if (store.dropUnreadableKeys()) log('some copied stream keys could not be read and must be entered again');
+  titles = new Titles({ dir: app.getPath('userData'), safeStorage, openExternal: (u) => shell.openExternal(u), log });
   outputs = new OutputManager({ ffmpegPath, log });
   browsers = new BrowserSources(() => (win ? win.webContents : null));
   outputs.on('status', (s) => sendToUI('out:status', s));

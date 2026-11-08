@@ -491,3 +491,38 @@ body.tab-show .show-bar { display: none; }
 .phones .dot.on, .phone-pick .dot.on { background: var(--ok); }
 .phones .dot.idle, .phone-pick .dot.idle { background: var(--rec); }
 @media (max-width: 1250px) { .show-bar .sb-pad, .show-bar .sb-pl, #btnImport { display: none; } .show-bar .sb-next { max-width: 200px; } }
+
+/* Layer order per canvas (Sources panel) */
+.order-for { display: flex; align-items: center; gap: 4px; padding: 2px 8px 6px; font-size: 11px; flex-wrap: wrap; }
+.ord-btn { font: inherit; font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line, #2a3446); background: none; color: var(--muted); cursor: pointer; }
+.ord-btn.ord-horizontal.on { color: var(--h); background: var(--h-soft); border-color: var(--h); }
+.ord-btn.ord-vertical.on { color: var(--v); background: var(--v-soft); border-color: var(--v); }
+.order-for .check.small { font-size: 11px; gap: 4px; margin-left: 4px; }
+#sourceList .row-item.dragging { opacity: 0.45; }
+#sourceList .row-item.drop-above { box-shadow: inset 0 2px 0 var(--h); }
+#sourceList .row-item.drop-below { box-shadow: inset 0 -2px 0 var(--h); }
+
+/* Mixer: input picker and add buttons */
+.ch-device { width: 100%; font-size: 11px; margin: 2px 0 4px; padding: 2px 4px; }
+.mixer-add { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 2px 2px; }
+
+/* Copy to scenes */
+.scene-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 4px 12px; max-height: 260px; overflow: auto; }
+.radio-set { border: 0; padding: 0; margin: 0; display: grid; gap: 4px; }
+.radio-set legend { font-size: 12px; color: var(--muted); padding: 0 0 4px; }
+
+/* Stream titles */
+.title-rows { display: grid; gap: 6px; }
+.title-row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.03); }
+.acct-block { margin-top: 18px; display: grid; gap: 6px; }
+.acct-block h4 { margin: 0; font-size: 13px; }
+.acct-steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; line-height: 1.45; }
+.acct-steps code, .acct-status code { background: rgba(255, 255, 255, 0.08); padding: 1px 5px; border-radius: 4px; }
+.big-code { font-size: 18px; letter-spacing: 2px; }
+.error-text { color: #ff6b78; }
+.monitor-head .popout { gap: 4px; }
+.panel.panel-sources { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.order-for { padding: 0 12px 4px; }
+.title-row { grid-template-columns: max-content minmax(0, 1fr) auto; }
+.title-row .check span { white-space: nowrap; }
+.title-row .muted { font-size: 12px; }
