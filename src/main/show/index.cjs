@@ -241,6 +241,15 @@ ipcMain.on('remote:state', (_e, st) => { if (st && typeof st === 'object') remot
 ipcMain.on('remote:frame', (_e, kind, bytes) => remote.setFrame(kind, bytes));
 app.on('before-quit', () => remote.stop());
 
+// ---------- Windows Firewall ----------
+// Remotes (iPad, phones, Companion) connect in over the network, which Windows Firewall blocks
+// unless Cue Stream is allowed. Clicking Cancel on Windows' first "allow access" prompt even adds
+// rules that BLOCK Cue Stream, and block rules win over allow rules. So: report what's there, and
+// on request (one admin prompt) remove Cue Stream's block rules and allow it on every network type.
+const firewall = require('./firewall.cjs');
+ipcMain.handle('remote:firewall-status', () => (process.platform === 'win32' ? firewall.status(process.execPath) : { supported: false }));
+ipcMain.handle('remote:firewall-fix', () => (process.platform === 'win32' ? firewall.fix(process.execPath) : { ok: false, error: 'Only needed on Windows' }));
+
 // ---------- window state (remembered between launches) ----------
 
 function stateFile() { return path.join(app.getPath('userData'), 'window-state.json'); }

@@ -148,6 +148,8 @@ contextBridge.exposeInMainWorld('cueline', {
 
   remoteConfigure: (cfg) => invoke('remote:configure', cfg),
   remoteInfo: () => invoke('remote:info'),
+  firewallStatus: () => invoke('remote:firewall-status'),
+  firewallFix: () => invoke('remote:firewall-fix'),
   remoteState: (st) => ipcRenderer.send('remote:state', st),
   remoteFrame: (kind, bytes) => ipcRenderer.send('remote:frame', kind, bytes),
   onRemoteAction: (fn) => ipcRenderer.on('remote:action', (_e, a) => fn(a)),

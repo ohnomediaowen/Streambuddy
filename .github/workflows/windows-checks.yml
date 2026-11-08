@@ -1,0 +1,18 @@
+name: Windows checks
+
+# Things only a real Windows machine can test (the firewall helper behind the remote settings'
+# "Allow Cue Stream through the firewall" button).
+on:
+  push:
+    paths: ['src/main/show/firewall.cjs', 'test/windows/**', '.github/workflows/windows-checks.yml']
+  workflow_dispatch:
+
+jobs:
+  firewall:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node test/windows/firewall.check.cjs

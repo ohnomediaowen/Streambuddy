@@ -3055,6 +3055,8 @@ function settingsContext() {
     netState: () => S.net,
     remoteInfo: () => RC.info,
     refreshRemote: async () => { RC.info = await api.remoteInfo?.(); return RC.info; },
+    firewallStatus: () => (api.firewallStatus ? api.firewallStatus() : Promise.resolve({ supported: false })),
+    firewallFix: () => (api.firewallFix ? api.firewallFix() : Promise.resolve({ ok: false })),
     takeOver: () => takeOver(),
     followMain: () => followMain(),
     isTakenOver: () => S.takenOver,
