@@ -625,6 +625,21 @@ function check(name, cond, detail = '') {
   check('Stream Deck / Companion command scene/3 picks the third scene', http2.ok && (await page.evaluate(() => window.__app.editScene().name)) === 'Just Chatting');
   await ipad.locator('#sc-studio').dispatchEvent('pointerdown');
   await page.waitForTimeout(500);
+  // iPhone (Pro Max size), added to the Home Screen.
+  const iphCtx = await browser.newContext({ viewport: { width: 440, height: 956 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+  const iph = await iphCtx.newPage();
+  const iphErr = [];
+  iph.on('pageerror', (e) => iphErr.push(e.message));
+  await iph.goto(`http://127.0.0.1:${rinfo.port}/`);
+  await iph.waitForSelector('#conn.on', { timeout: 8000 }).catch(() => {});
+  for (const v of ['deck', 'scenes', 'list', 'pads', 'playlist']) {
+    const tab = iph.locator(`#tabs [data-view="${v}"]`);
+    if (await tab.count()) { await tab.tap(); await iph.waitForTimeout(500); await iph.screenshot({ path: path.join(outDir, `9e-phone-${v}.png`) }); }
+  }
+  check('iPhone remote loads without errors', !iphErr.length, iphErr.join(' | '));
+  globalThis.__phoneCheck && await globalThis.__phoneCheck(iph, check);
+  await iphCtx.close();
+
   // An old iPad (iOS 12): no pointer events, replaceChildren, fromEntries, flatMap or ResizeObserver.
   const oldCtx = await browser.newContext({ viewport: { width: 1024, height: 768 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
   await oldCtx.addInitScript(() => {
