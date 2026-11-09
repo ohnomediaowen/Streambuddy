@@ -287,3 +287,73 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
   .next, .go-row { grid-column: 1 / -1; }
   .active { grid-column: 1 / -1; }
 }
+
+/* ---------- iPhone ---------- */
+#app > section { min-width: 0; }
+.tab-ic { display: none; }
+.install { display: flex; align-items: center; gap: 10px; padding: calc(8px + var(--safe-t)) 14px 8px; background: #23324a; color: #dbe6ff; font-size: 14px; }
+.install[hidden] { display: none; }
+.install span { flex: 1; }
+.install svg { width: 16px; height: 16px; vertical-align: -3px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.install .sm { height: 32px; min-width: 32px; padding: 0 8px; }
+body.has-install #app { grid-template-rows: auto auto minmax(0, 1fr); padding-top: 0; }
+@media (max-width: 600px) {
+  :root { --tabbar: 58px; }
+  #app { padding-bottom: calc(var(--tabbar) + var(--safe-b)); }
+  .top { padding: 8px 14px; }
+  .show { font-size: 14px; }
+  .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; gap: 0; padding: 4px 4px calc(4px + var(--safe-b)); border: 0; border-top: 1px solid var(--line);
+    border-radius: 0; background: rgba(23, 26, 32, .96); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  .tabs.single { display: none; }
+  .tabs button { flex: 1; min-width: 0; height: var(--tabbar); padding: 4px 2px 2px; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    font-size: 11px; font-weight: 600; }
+  .tabs button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .tabs button[aria-selected=true] { background: none; color: var(--accent); color: #7fa6f0; }
+  .tab-ic { display: block; width: 25px; height: 25px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* Deck: three keys across, scroll if a page is taller than the screen. */
+  .view-deck .deck-view { padding: 10px 12px 12px; }
+  .dk-grid { overflow-y: auto; align-content: start; padding-bottom: 6px; }
+  .dk-bar { flex-wrap: nowrap; }
+  .dk-pages { overflow-x: auto; }
+  .dk-status { display: none; }
+  .dk-editbar .dk-size { width: 100%; }
+
+  /* Scenes: big tap targets, two across. */
+  .view-scenes .sc-view { padding: 10px 12px 16px; gap: 10px; }
+  .sc-bar { gap: 6px; }
+  .sc-bar .grow { display: none; }
+  .sc-trans { flex: 1; }
+  .sc-take { flex: 1 1 100%; order: 5; }
+  .sc-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .sc-tile { min-height: 72px; font-size: 17px; }
+
+  /* Cue list: GO stays on top, cues scroll below. */
+  .deck { padding: 10px 12px; gap: 10px; max-height: none; }
+  .next { min-height: 0; padding: 10px 12px; }
+  .next-num { font-size: 24px; }
+  .next-name { font-size: 20px; }
+  .go, .stop { height: 96px; }
+  .go { font-size: 46px; }
+  .small-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .cue { min-height: 48px; padding: 0 12px; }
+
+  /* Sound pad: three across, rows scroll. */
+  .pads-bar { padding: 8px 10px; flex-wrap: wrap; }
+  .banks { width: 100%; }
+  .pad-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; grid-template-rows: none !important; grid-auto-rows: 104px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .pad.empty { display: none; }
+
+  /* Playlist */
+  .pl-now { padding: 12px; gap: 8px; }
+  .pl-title { font-size: 21px; }
+  .pl-btn { width: 56px; height: 56px; }
+  .pl-btn.big { width: 76px; height: 76px; }
+  .pt { grid-template-columns: 28px minmax(0, 1fr) auto auto; gap: 8px; }
+  .pt-dur { display: none; }
+}
+/* Opened from the Home Screen: no browser bars, so use the notch area for the header. */
+@media (display-mode: standalone) {
+  .top { padding-top: calc(8px + var(--safe-t)); }
+  #app { padding-top: 0; }
+}

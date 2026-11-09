@@ -667,7 +667,6 @@ function renderDeck() {
   const page = dk.pages[D.page];
   const n = dk.cols * dk.rows;
   const grid = $('dk-grid');
-  grid.style.setProperty('--cols', dk.cols);
   D.keys = [];
   const nodes = [];
   for (let i = 0; i < n; i++) {
@@ -693,13 +692,26 @@ function renderDeck() {
   paintDeck();
 }
 
+// On a phone in portrait the deck shows three keys across (same order, more rows).
+const phoneMQ = window.matchMedia ? window.matchMedia('(max-width: 600px)') : { matches: false };
+function deckShape() {
+  const dk = deck();
+  const n = dk.cols * dk.rows;
+  if (!phoneMQ.matches || dk.cols <= 3) return { cols: dk.cols, rows: dk.rows };
+  return { cols: 3, rows: Math.ceil(n / 3) };
+}
+
 function layoutDeck() {
   const grid = $('dk-grid');
-  const dk = deck();
+  const { cols, rows } = deckShape();
+  grid.style.setProperty('--cols', cols);
   const r = grid.getBoundingClientRect();
   if (!r.width || !r.height) return;
   const gap = parseFloat(getComputedStyle(grid).columnGap) || 12;
-  const size = Math.floor(Math.min((r.width - gap * (dk.cols - 1)) / dk.cols, (r.height - gap * (dk.rows - 1)) / dk.rows));
+  const byW = (r.width - gap * (cols - 1)) / cols;
+  const byH = (r.height - gap * (rows - 1)) / rows;
+  // Phones scroll a tall page rather than shrinking the keys below a thumb's width.
+  const size = Math.floor(phoneMQ.matches ? Math.min(byW, Math.max(byH, Math.min(byW, 110))) : Math.min(byW, byH));
   grid.style.setProperty('--key', `${Math.max(56, size)}px`);
 }
 
@@ -969,3 +981,14 @@ $('dk-fill').addEventListener('click', () => {
   saveDeck(); renderDeck();
 });
 new ResizeObserver(() => layoutDeck()).observe($('dk-grid'));
+if (phoneMQ.addEventListener) phoneMQ.addEventListener('change', () => layoutDeck()); else if (phoneMQ.addListener) phoneMQ.addListener(() => layoutDeck());
+
+// "Add to Home Screen" tip on iPhone/iPad Safari, until it's opened from the Home Screen or dismissed.
+(() => {
+  const standalone = navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (standalone || !ios || store.get('cueline.remote.installTip') === 'no') return;
+  $('install').hidden = false;
+  document.body.classList.add('has-install');
+  $('install-x').addEventListener('click', () => { $('install').hidden = true; document.body.classList.remove('has-install'); store.set('cueline.remote.installTip', 'no'); });
+})();
