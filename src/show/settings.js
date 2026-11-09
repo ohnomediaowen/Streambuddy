@@ -469,6 +469,8 @@ const BUILDERS = {
         const pub = (st.networks || []).filter((n) => n.category === 'Public').map((n) => n.alias || n.name);
         const blocked = (st.block || []).length > 0;
         const allowedAny = (st.allow || []).some((p) => /Any|All/.test(p)) || ((st.allow || []).join(',').match(/Public/) && (st.allow || []).join(',').match(/Private/));
+        const other = (st.other || []).join(', ');
+        if (other) { status.className = 'hint warn'; status.textContent = `${other} is in charge of this computer’s firewall, so the iPad can be blocked even after the button below. Open ${other} › Firewall and allow Cue Stream (or TCP port ${info.port || prefs.remotePort || 53080}) on your home network.`; return; }
         if (blocked) { status.className = 'hint warn'; status.textContent = 'Windows Firewall is BLOCKING Cue Stream (probably from Cancel on Windows’ first prompt). Remotes can’t connect until this is fixed.'; }
         else if (!allowedAny && pub.length) { status.className = 'hint warn'; status.textContent = `Your connection (${pub.join(', ')}) is a Public network, and Cue Stream isn’t allowed on Public networks, so the iPad can’t connect.`; }
         else if (!(st.allow || []).length) { status.className = 'hint warn'; status.textContent = 'Cue Stream has no firewall permission yet, so the iPad may not be able to connect.'; }

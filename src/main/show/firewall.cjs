@@ -24,14 +24,26 @@ $rules = @(Get-NetFirewallApplicationFilter -Program ${q(exe)} | Get-NetFirewall
 $nets = @(Get-NetConnectionProfile | ForEach-Object { @{ name = [string]$_.Name; alias = [string]$_.InterfaceAlias; category = [string]$_.NetworkCategory } })
 $allow = @($rules | Where-Object { [string]$_.Action -eq 'Allow' } | ForEach-Object { [string]$_.Profile })
 $block = @($rules | Where-Object { [string]$_.Action -eq 'Block' } | ForEach-Object { [string]$_.Profile })
-ConvertTo-Json -Depth 4 -Compress -InputObject @{ allow = $allow; block = $block; networks = $nets }`;
+# Block rules that name Cue Stream (older installs, other paths) also stop it.
+$named = @(Get-NetFirewallRule -Direction Inbound -Action Block -Enabled True | Where-Object { $_.DisplayName -match 'cue ?stream|electron' } | ForEach-Object { [string]$_.DisplayName })
+$ports = @(Get-NetFirewallRule -DisplayName 'Cue Stream remote ports' | Where-Object { [string]$_.Enabled -eq 'True' } | ForEach-Object { [string]$_.Profile })
+# Antivirus suites (Norton, McAfee, Bitdefender, ESET, Kaspersky...) can take over the firewall; then Windows' rules don't decide.
+$other = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName FirewallProduct | Where-Object { $_.displayName -notmatch 'Windows' } | ForEach-Object { [string]$_.displayName })
+$wf = @(Get-NetFirewallProfile | Where-Object { $_.Enabled } | ForEach-Object { [string]$_.Name })
+ConvertTo-Json -Depth 4 -Compress -InputObject @{ allow = $allow; block = $block; named = $named; ports = $ports; other = $other; windowsOn = $wf; networks = $nets }`;
 }
 
-function fixScript(exe) {
+// ports: TCP ports to open as well (remote web port, phone cameras), so the rule holds even if
+// Windows sees the app under a different path (updates, a portable copy).
+function fixScript(exe, ports = []) {
+  const tcp = [...new Set(ports.map(Number).filter((n) => n > 0 && n < 65536))];
   return `
 $ErrorActionPreference = 'Stop'
 Get-NetFirewallApplicationFilter -Program ${q(exe)} -ErrorAction SilentlyContinue | Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object { [string]$_.Direction -eq 'Inbound' } | Remove-NetFirewallRule
-New-NetFirewallRule -DisplayName 'Cue Stream' -Description 'Lets the Cue Stream iPad remote, phone cameras and Companion connect' -Direction Inbound -Action Allow -Program ${q(exe)} -Profile Any | Out-Null`;
+Get-NetFirewallRule -Direction Inbound -Action Block -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match 'cue ?stream|electron' } | Remove-NetFirewallRule
+Get-NetFirewallRule -DisplayName 'Cue Stream remote ports' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+New-NetFirewallRule -DisplayName 'Cue Stream' -Description 'Lets the Cue Stream iPad remote, phone cameras and Companion connect' -Direction Inbound -Action Allow -Program ${q(exe)} -Profile Any | Out-Null
+${tcp.length ? `New-NetFirewallRule -DisplayName 'Cue Stream remote ports' -Description 'Cue Stream iPad remote and phone cameras' -Direction Inbound -Action Allow -Protocol TCP -LocalPort ${tcp.join(',')} -Profile Any | Out-Null` : ''}`;
 }
 
 // Runs fixScript as administrator: Windows shows its "allow changes" prompt once.
@@ -45,12 +57,12 @@ async function status(exe) {
   try {
     const j = JSON.parse(r.out);
     const arr = (v) => (v == null ? [] : Array.isArray(v) ? v : [v]);
-    return { supported: true, allow: arr(j.allow), block: arr(j.block), networks: arr(j.networks) };
+    return { supported: true, allow: arr(j.allow), block: [...arr(j.block), ...arr(j.named)], ports: arr(j.ports), other: arr(j.other), windowsOn: arr(j.windowsOn), networks: arr(j.networks) };
   } catch { return { supported: true, error: r.err || 'Couldn’t read the firewall settings' }; }
 }
 
-async function fix(exe, { elevate = true } = {}) {
-  const r = await powershell(elevate ? elevatedScript(fixScript(exe)) : fixScript(exe), 60000);
+async function fix(exe, { elevate = true, ports = [] } = {}) {
+  const r = await powershell(elevate ? elevatedScript(fixScript(exe, ports)) : fixScript(exe, ports), 60000);
   if (!r.ok) return { ok: false, error: /cancel/i.test(r.err) ? 'Windows asked for permission and it wasn’t given.' : (r.err || 'Couldn’t change the firewall') };
   return { ok: true };
 }
