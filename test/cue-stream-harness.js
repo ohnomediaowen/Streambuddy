@@ -625,6 +625,32 @@ function check(name, cond, detail = '') {
   check('Stream Deck / Companion command scene/3 picks the third scene', http2.ok && (await page.evaluate(() => window.__app.editScene().name)) === 'Just Chatting');
   await ipad.locator('#sc-studio').dispatchEvent('pointerdown');
   await page.waitForTimeout(500);
+  // An old iPad (iOS 12): no pointer events, replaceChildren, fromEntries, flatMap or ResizeObserver.
+  const oldCtx = await browser.newContext({ viewport: { width: 1024, height: 768 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+  await oldCtx.addInitScript(() => {
+    delete window.PointerEvent; delete window.ResizeObserver;
+    delete Element.prototype.replaceChildren; delete DocumentFragment.prototype.replaceChildren;
+    delete Object.fromEntries; delete Array.prototype.flatMap;
+    delete Element.prototype.setPointerCapture;
+    window.__oldErrors = [];
+    window.addEventListener('error', (e) => window.__oldErrors.push(e.message));
+  });
+  const old = await oldCtx.newPage();
+  const oldErr = [];
+  old.on('pageerror', (e) => oldErr.push(e.message));
+  await old.goto(`http://127.0.0.1:${rinfo.port}/`);
+  const oldConn = await old.waitForSelector('#conn.on', { timeout: 8000 }).then(() => true).catch(() => false);
+  const ovHidden = await old.evaluate(() => getComputedStyle(document.getElementById('overlay')).display === 'none' || document.getElementById('overlay').hidden);
+  check('older iPads (no pointer events etc.) connect to the remote', oldConn && ovHidden && !oldErr.length, oldErr.join(' | '));
+  await old.tap('#tabs [data-view="scenes"]');
+  await old.waitForTimeout(600);
+  await old.locator('.sc-tile', { hasText: 'Just Chatting' }).tap();
+  await page.waitForTimeout(800);
+  const oldPicked = await page.evaluate(() => ({ pvw: window.__app.editScene().name, pgm: window.__app.currentScene().name }));
+  check('older iPads: tapping a scene works', oldPicked.pvw === 'Just Chatting' || oldPicked.pgm === 'Just Chatting', JSON.stringify(oldPicked));
+  await old.screenshot({ path: path.join(outDir, '9d-old-ipad.png') });
+  await oldCtx.close();
+
   // Deck: our own Stream-Deck-style grid, laid out on the iPad and saved on the computer.
   await ipad.click('#tabs [data-view="deck"]');
   await ipad.waitForTimeout(500);
