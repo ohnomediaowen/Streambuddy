@@ -23,8 +23,10 @@ const os = require('node:os');
 const STATIC = {
   '/': ['remote.html', 'text/html; charset=utf-8'],
   '/remote': ['remote.html', 'text/html; charset=utf-8'],
-  '/remote.js': ['remote.js', 'text/javascript; charset=utf-8'],
-  '/remote.css': ['remote.css', 'text/css; charset=utf-8'],
+  // The built copies run on older iPads too (see scripts/build-remote.cjs).
+  '/remote.js': ['remote.build.js', 'text/javascript; charset=utf-8'],
+  '/remote-compat.js': ['remote-compat.js', 'text/javascript; charset=utf-8'],
+  '/remote.css': ['remote.build.css', 'text/css; charset=utf-8'],
   '/manifest.webmanifest': ['remote.webmanifest', 'application/manifest+json'],
   '/icon.svg': ['remote-icon.svg', 'image/svg+xml'],
   '/icon.png': ['remote-icon.png', 'image/png'],
