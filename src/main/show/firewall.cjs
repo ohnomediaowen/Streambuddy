@@ -26,7 +26,7 @@ $allow = @($rules | Where-Object { [string]$_.Action -eq 'Allow' } | ForEach-Obj
 $block = @($rules | Where-Object { [string]$_.Action -eq 'Block' } | ForEach-Object { [string]$_.Profile })
 # Block rules that name Cue Stream (older installs, other paths) also stop it.
 $named = @(Get-NetFirewallRule -Direction Inbound -Action Block -Enabled True | Where-Object { $_.DisplayName -match 'cue ?stream|electron' } | ForEach-Object { [string]$_.DisplayName })
-$ports = @(Get-NetFirewallRule -DisplayName 'Cue Stream remote ports' -Enabled True | ForEach-Object { [string]$_.Profile })
+$ports = @(Get-NetFirewallRule -DisplayName 'Cue Stream remote ports' | Where-Object { [string]$_.Enabled -eq 'True' } | ForEach-Object { [string]$_.Profile })
 # Antivirus suites (Norton, McAfee, Bitdefender, ESET, Kaspersky...) can take over the firewall; then Windows' rules don't decide.
 $other = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName FirewallProduct | Where-Object { $_.displayName -notmatch 'Windows' } | ForEach-Object { [string]$_.displayName })
 $wf = @(Get-NetFirewallProfile | Where-Object { $_.Enabled } | ForEach-Object { [string]$_.Name })
