@@ -20,12 +20,16 @@ const ps = (s) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive
   console.log('before', JSON.stringify(before));
   assert.ok(before.block.length >= 1, 'status should see the block rule');
   assert.ok(before.networks.length >= 1, 'status should list network profiles');
-  const r = await fw.fix(exe, { elevate: false });
+  ps(`New-NetFirewallRule -DisplayName 'Cue Stream (old)' -Direction Inbound -Action Block -Protocol TCP -LocalPort 53080 -Profile Any | Out-Null`);
+  const r = await fw.fix(exe, { elevate: false, ports: [53080, 8765] });
   assert.ok(r.ok, `fix failed: ${r.error}`);
   const after = await fw.status(exe);
   console.log('after', JSON.stringify(after));
   assert.equal(after.block.length, 0, 'block rules should be gone');
   assert.ok(after.allow.some((p) => /Any/.test(p)), 'an allow rule for every profile should exist');
+  assert.ok(after.ports.length >= 1, 'the port rule should exist');
+  assert.ok(Array.isArray(after.other), 'third-party firewall list is reported');
+  ps(`Get-NetFirewallRule -DisplayName 'Cue Stream remote ports' | Remove-NetFirewallRule`);
   ps(`Get-NetFirewallApplicationFilter -Program '${exe}' | Get-NetFirewallRule | Remove-NetFirewallRule`);
   console.log('firewall helper OK');
 })().catch((e) => { console.error(e); process.exit(1); });

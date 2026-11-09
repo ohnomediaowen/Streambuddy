@@ -248,7 +248,11 @@ app.on('before-quit', () => remote.stop());
 // on request (one admin prompt) remove Cue Stream's block rules and allow it on every network type.
 const firewall = require('./firewall.cjs');
 ipcMain.handle('remote:firewall-status', () => (process.platform === 'win32' ? firewall.status(process.execPath) : { supported: false }));
-ipcMain.handle('remote:firewall-fix', () => (process.platform === 'win32' ? firewall.fix(process.execPath) : { ok: false, error: 'Only needed on Windows' }));
+ipcMain.handle('remote:firewall-fix', () => {
+  if (process.platform !== 'win32') return { ok: false, error: 'Only needed on Windows' };
+  const info = remote.info() || {};
+  return firewall.fix(process.execPath, { ports: [info.port || 53080, 8765] });
+});
 
 // ---------- window state (remembered between launches) ----------
 
