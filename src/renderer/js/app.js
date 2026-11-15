@@ -16,6 +16,19 @@ import {
 const L = window.SBLayout;
 const LABEL = { horizontal: 'Horizontal', vertical: 'Vertical' };
 
+// Turns FFmpeg's connection errors into what to check on each platform.
+export function explainDestError(dest, msg) {
+  const p = dest.platform;
+  const m = String(msg || '');
+  const name = dest.name || 'This destination';
+  if (/rtmps|tunnel|certificate|TLS|SSL/i.test(m) && /fail|error|couldn/i.test(m)) return { text: `the secure connection to ${name} failed. Check the computer’s date and time, and that antivirus/web protection isn’t blocking Cue Stream.`, fix: 'Check server URL' };
+  if (/resolve|getaddrinfo|Name or service|No such host|unreachable|timed out|Connection refused/i.test(m)) return { text: `this computer can’t reach ${name}’s server. Check the internet connection, and the server URL in its settings. A firewall or antivirus may be blocking it.`, fix: 'Check server URL' };
+  if (p === 'youtube') return { text: 'YouTube didn’t accept the stream. In YouTube Studio › Go live › Stream, copy the stream key again (it changes if you pick a different stream key there) and paste it here. If this channel only just turned on live streaming, YouTube can take up to 24 hours to allow it.', fix: 'Paste new YouTube key' };
+  if (p === 'facebook') return { text: 'Facebook didn’t accept the stream. Open Live Producer, choose your Page, pick Streaming software and copy the stream key again — Facebook gives a new key every time unless “Use a persistent stream key” is on. After Cue Stream connects, click Go live in Live Producer.', fix: 'Paste new Facebook key' };
+  if (/Input\/output error|End of file|Broken pipe|reset by peer|403|401|Server returned 4/i.test(m)) return { text: `${name} closed the connection — usually a wrong or expired stream key.`, fix: 'Paste new key' };
+  return { text: `${name} keeps dropping the connection. Check its stream key and server URL.`, fix: 'Open settings' };
+}
+
 class App {
   async init() {
     const st = await window.api.loadState();
@@ -1366,6 +1379,18 @@ class App {
           h('span', { class: 'chip-state' }, label + (ds && ds.state === 'live' && ds.bitrate ? ` ${Math.round(ds.bitrate)}k` : ''))));
       }
       foot.append(h('button', { class: 'chip chip-add', onClick: () => destinationDialog(this, null, k) }, icon('plus', 12), this.destsFor(k).length ? ' Add' : ` Add a ${k} destination`));
+      // Say plainly why a destination isn't on air, and what to do about it.
+      for (const d of this.destsFor(k)) {
+        const ds = stMap.get(d.id);
+        if (!live || d.enabled === false || !ds || ds.state === 'live') continue;
+        const stuck = ds.state === 'reconnecting' || (ds.message && (ds.attempts || 0) >= 1);
+        if (!stuck) continue;
+        const why = explainDestError(d, ds.message || '');
+        foot.append(h('div', { class: 'dest-problem', role: 'status' },
+          h('b', null, `${d.name} isn’t live: `), why.text,
+          ds.message ? h('details', null, h('summary', null, 'Details'), h('code', null, ds.message)) : null,
+          why.fix ? h('button', { class: 'btn btn-small', onClick: () => destinationDialog(this, d) }, why.fix) : null));
+      }
       if (st.error && !st.encoding) foot.append(h('span', { class: 'error small', title: st.error }, 'Last error: ' + st.error.slice(0, 80)));
     }
   }
