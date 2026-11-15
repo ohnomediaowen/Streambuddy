@@ -75,6 +75,8 @@ function probe(file) {
   assert.ok(['reconnecting', 'connecting'].includes(bad.state), `broken dest state ${bad.state}`);
   const good = mid.destinations.find((d) => d.id === 'a');
   console.log(`ok  broken destination isolated (state=${bad.state}); good destination state=${good.state}`);
+  assert.ok(bad.message && !/key$/.test(bad.message), `broken destination reports why (redacted): ${bad.message}`);
+  console.log(`ok  broken destination reports: ${bad.message}`);
   console.log('PASS pipeline');
   fs.rmSync(tmp, { recursive: true, force: true });
   process.exit(0);

@@ -325,7 +325,12 @@ class OutputManager extends EventEmitter {
         dest._tunnel = t;
         this.log(`[${c.key}] ${dest.name}: using built-in TLS tunnel for RTMPS`);
         this._spawnRelay(c, dest, attempt);
-      }).catch((e) => { dest._tunnelPending = false; this.log(`[${c.key}] tunnel failed: ${e.message}`); });
+      }).catch((e) => {
+        dest._tunnelPending = false;
+        dest._error = `Couldn’t open the secure (RTMPS) connection: ${e.message}`;
+        this.log(`[${c.key}] tunnel failed: ${e.message}`);
+        this._emitStatus();
+      });
       return;
     }
     const old = c.relays.get(dest.id);
@@ -343,11 +348,16 @@ class OutputManager extends EventEmitter {
       const st = parseStats(line);
       if (st) {
         r.stats = st;
-        if (r.state !== 'live') { r.state = 'live'; r.liveSince = Date.now(); r.attempt = 0; this._emitStatus(); }
+        if (r.state !== 'live') { r.state = 'live'; r.liveSince = Date.now(); r.attempt = 0; dest._everLive = true; dest._error = ''; this._emitStatus(); }
         return;
       }
-      r.lastLog = line;
-      this.log(`[${c.key}] relay ${dest.name}: ${line.replace(dest.url, redact(dest.url))}`);
+      r.lastLog = line.split(dest.url).join(redact(dest.url));
+      if (dest._tunnel) r.lastLog = r.lastLog.split(dest._tunnel.localUrl).join(redact(dest.url));
+      // Keep the most telling line of this attempt (FFmpeg ends with a generic "Input/output error").
+      const specific = /resolve|refused|timed out|unreachable|certificate|TLS|SSL|denied|Server returned|40[134]|broken pipe|reset by peer|Cannot open connection/i.test(line);
+      if (specific && !r.errSpecific) { dest._error = r.lastLog; r.errSpecific = true; }
+      else if (!r.errSpecific && /error|failed|invalid|not found/i.test(line)) dest._error = r.lastLog;
+      this.log(`[${c.key}] relay ${dest.name}: ${r.lastLog}`);
     }));
     proc.on('error', (err) => { r.lastLog = err.message; });
     proc.on('exit', (code) => {
@@ -355,6 +365,13 @@ class OutputManager extends EventEmitter {
       const wanted = c.wantRelays.has(dest.id) && !r.ending;
       if (wanted && c.encoder && c.encoder.sessionId === r.sessionId) {
         const delay = RECONNECT_STEPS[Math.min(r.attempt, RECONNECT_STEPS.length - 1)];
+        // YouTube also takes RTMPS on port 443: if plain RTMP (port 1935) never got through, switch.
+        const yt = /^rtmp:\/\/a\.rtmp\.youtube\.com\/live2\//i;
+        if (!dest._everLive && r.attempt >= 1 && yt.test(dest.url)) {
+          dest.url = dest.url.replace(yt, 'rtmps://a.rtmps.youtube.com:443/live2/');
+          this.log(`[${c.key}] ${dest.name}: RTMP didn’t connect, trying YouTube’s RTMPS server (port 443)`);
+        }
+        if (!r.lastLog && code) dest._error = dest._error || `FFmpeg stopped (code ${code}) before ${dest.name} accepted the stream`;
         r.state = 'reconnecting';
         r.retryAt = Date.now() + delay;
         this.log(`[${c.key}] relay ${dest.name} exited (${code}); retry in ${delay}ms`);
@@ -449,7 +466,9 @@ class OutputManager extends EventEmitter {
             since: r ? (r.liveSince || r.startedAt) : null,
             bitrate: r && r.stats ? r.stats.bitrate : undefined,
             retryAt: r && r.state === 'reconnecting' ? r.retryAt : null,
-            message: r ? r.lastLog : '',
+            message: (r && r.state === 'live') ? '' : (d._error || (r ? r.lastLog : '')),
+            everLive: !!d._everLive,
+            attempts: r ? r.attempt : 0,
           };
         }),
       };

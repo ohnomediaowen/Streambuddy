@@ -526,3 +526,11 @@ body.tab-show .show-bar { display: none; }
 .title-row { grid-template-columns: max-content minmax(0, 1fr) auto; }
 .title-row .check span { white-space: nowrap; }
 .title-row .muted { font-size: 12px; }
+
+/* Why a destination isn't live */
+.monitor-foot .dest-problem { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border-radius: 8px;
+  background: rgba(255, 92, 102, 0.1); border: 1px solid rgba(255, 92, 102, 0.35); color: var(--text); font-size: 12px; line-height: 1.45; }
+.dest-problem b { color: #ff8a92; }
+.dest-problem details { flex-basis: 100%; color: var(--muted); }
+.dest-problem summary { cursor: pointer; font-size: 11px; }
+.dest-problem code { display: block; white-space: pre-wrap; word-break: break-all; font-size: 11px; margin-top: 4px; }
