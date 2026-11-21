@@ -711,7 +711,8 @@ export function contextMenu(x, y, items) {
   for (const it of items) {
     if (!it) continue;
     if (it === '-') { menu.append(h('div', { class: 'ctx-sep', role: 'separator' })); continue; }
-    menu.append(h('button', { role: 'menuitem', disabled: it.disabled, onClick: () => { menu.remove(); it.action(); } }, it.label));
+    const chk = it.checked !== undefined;
+    menu.append(h('button', { role: chk ? 'menuitemradio' : 'menuitem', 'aria-checked': chk ? String(!!it.checked) : null, class: chk ? 'ctx-check' + (it.checked ? ' on' : '') : null, disabled: it.disabled, onClick: () => { menu.remove(); it.action(); } }, it.label));
   }
   document.body.append(menu);
   const r = menu.getBoundingClientRect();

@@ -76,40 +76,150 @@ export class AudioEngine {
     return this.programOutputs;
   }
 
+  // OBS-style filters, applied in list order. Each type: defaults, and a builder returning
+  // { input, output, set(params) }.
+  static FILTERS = {
+    noise_suppress: { label: 'Noise suppression', defaults: {}, inputOnly: true },
+    noise_gate: { label: 'Noise gate', defaults: { close: -32, open: -26, attack: 25, hold: 200, release: 150 } },
+    gain: { label: 'Gain', defaults: { db: 0 } },
+    eq3: { label: '3-band EQ', defaults: { low: 0, mid: 0, high: 0 } },
+    compressor: { label: 'Compressor', defaults: { ratio: 10, threshold: -18, attack: 6, release: 60, output: 0 } },
+    limiter: { label: 'Limiter', defaults: { threshold: -6, release: 60 } },
+  };
+
+  // The gate runs as an AudioWorklet; until (or unless) it loads, gates pass audio through.
+  loadWorklets() {
+    if (this._worklets) return this._worklets;
+    this._worklets = (this.ctx.audioWorklet
+      ? this.ctx.audioWorklet.addModule(new URL('./gate-worklet.js', import.meta.url).href).then(() => { this.gateReady = true; })
+      : Promise.reject(new Error('no AudioWorklet'))
+    ).catch(() => { this.gateReady = false; });
+    return this._worklets;
+  }
+
+  _buildFilter(f) {
+    const ac = this.ctx;
+    const db = (v) => Math.pow(10, (Number(v) || 0) / 20);
+    const p = { ...(AudioEngine.FILTERS[f.type] || {}).defaults, ...f };
+    if (f.type === 'gain') {
+      const g = ac.createGain();
+      return { input: g, output: g, set: (q) => { g.gain.value = db(q.db); } };
+    }
+    if (f.type === 'eq3') {
+      const lo = ac.createBiquadFilter(); lo.type = 'lowshelf'; lo.frequency.value = 250;
+      const mid = ac.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 1500; mid.Q.value = 0.8;
+      const hi = ac.createBiquadFilter(); hi.type = 'highshelf'; hi.frequency.value = 5000;
+      lo.connect(mid); mid.connect(hi);
+      return { input: lo, output: hi, set: (q) => { lo.gain.value = +q.low || 0; mid.gain.value = +q.mid || 0; hi.gain.value = +q.high || 0; } };
+    }
+    if (f.type === 'compressor' || f.type === 'limiter') {
+      const c = ac.createDynamicsCompressor();
+      const out = ac.createGain();
+      c.connect(out);
+      return {
+        input: c, output: out,
+        set: (q) => {
+          c.knee.value = 0;
+          c.threshold.value = Math.max(-100, Math.min(0, +q.threshold));
+          c.release.value = Math.max(0.001, Math.min(1, (+q.release || 60) / 1000));
+          if (f.type === 'limiter') { c.ratio.value = 20; c.attack.value = 0.001; out.gain.value = 1; }
+          else { c.ratio.value = Math.max(1, Math.min(20, +q.ratio || 1)); c.attack.value = Math.max(0, Math.min(1, (+q.attack || 0) / 1000)); out.gain.value = db(q.output); }
+        },
+      };
+    }
+    if (f.type === 'noise_gate' && this.gateReady) {
+      const n = new AudioWorkletNode(ac, 'cs-gate', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
+      return {
+        input: n, output: n,
+        set: (q) => { for (const k of ['open', 'close', 'attack', 'hold', 'release']) n.parameters.get(k).value = +q[k]; },
+      };
+    }
+    // Pass-through (noise suppression is done by the input device; a gate before its worklet loads).
+    const g = ac.createGain();
+    return { input: g, output: g, set: () => {} };
+  }
+
   // node: an AudioNode (MediaStreamSource / MediaElementSource)
+  // Chain per channel (like OBS):
+  //   node → filters → mono → balance → sync delay → fader → meter
+  //                                               fader → to stream (off for "monitor only")
+  //                                               fader → monitor (headphones)
   attach(id, node) {
     this.detach(id);
-    const gain = this.ctx.createGain();
-    const analyser = this.ctx.createAnalyser();
+    const ac = this.ctx;
+    const head = ac.createGain();
+    const tail = ac.createGain();
+    const mono = ac.createGain();
+    const pan = ac.createStereoPanner ? ac.createStereoPanner() : ac.createGain();
+    const delay = ac.createDelay(20);
+    const gain = ac.createGain();
+    const analyser = ac.createAnalyser();
     analyser.fftSize = 1024;
-    const monitor = this.ctx.createGain();
+    const toStream = ac.createGain();
+    const monitor = ac.createGain();
     monitor.gain.value = 0;
-    node.connect(gain);
+    node.connect(head);
+    head.connect(tail);
+    tail.connect(mono); mono.connect(pan); pan.connect(delay); delay.connect(gain);
     gain.connect(analyser);
-    gain.connect(this.master);
+    gain.connect(toStream); toStream.connect(this.master);
     gain.connect(monitor);
     monitor.connect(this.monitorBus);
-    const ch = { id, node, gain, analyser, monitor, peak: 0, hold: 0 };
+    const ch = { id, node, head, tail, mono, pan, delay, gain, analyser, toStream, monitor, filters: [], fkey: '', peak: 0, hold: 0 };
     this.channels.set(id, ch);
+    if (this._props && this._props.has(id)) this.setProps(id, this._props.get(id));
     return ch;
   }
 
   detach(id) {
     const ch = this.channels.get(id);
     if (!ch) return;
-    try { ch.node.disconnect(); } catch (e) { /* ignore */ }
-    try { ch.gain.disconnect(); ch.monitor.disconnect(); } catch (e) { /* ignore */ }
+    for (const n of [ch.node, ch.head, ch.tail, ch.mono, ch.pan, ch.delay, ch.gain, ch.toStream, ch.monitor, ...ch.filters.flatMap((f) => [f.input, f.output])]) {
+      try { n.disconnect(); } catch (e) { /* ignore */ }
+    }
     this.channels.delete(id);
   }
 
-  // live = source is in the active scene (or global); volume 0..1 (can go to 2 for boost)
-  setLevel(id, { volume, muted, live, monitor }) {
+  // Advanced audio properties and filters for a source: { mono, balance (-1..1), syncMs, filters }.
+  // Remembered, so a channel that attaches later (a camera that comes back) gets them too.
+  setProps(id, props) {
+    this._props = this._props || new Map();
+    this._props.set(id, props);
     const ch = this.channels.get(id);
     if (!ch) return;
+    const now = this.ctx.currentTime;
+    // mono: fold to one channel, then spread back to both sides
+    const m = !!props.mono;
+    try { ch.mono.channelCount = m ? 1 : 2; ch.mono.channelCountMode = m ? 'explicit' : 'max'; ch.mono.channelInterpretation = 'speakers'; } catch (e) { /* ignore */ }
+    if (ch.pan.pan) ch.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, +props.balance || 0)), now, 0.02);
+    ch.delay.delayTime.setTargetAtTime(Math.max(0, Math.min(20, (+props.syncMs || 0) / 1000)), now, 0.01);
+    const list = (props.filters || []).filter((f) => f && f.enabled !== false && AudioEngine.FILTERS[f.type]);
+    if (list.some((f) => f.type === 'noise_gate') && !this.gateReady) this.loadWorklets().then(() => { if (this.gateReady) { ch.fkey = ''; this.setProps(id, this._props.get(id)); } });
+    // Rebuild the chain only when its shape changes; parameter moves just update the nodes.
+    const key = list.map((f) => `${f.id}:${f.type}`).join('|') + (this.gateReady ? '+g' : '');
+    if (key !== ch.fkey) {
+      try { ch.head.disconnect(); } catch (e) { /* ignore */ }
+      for (const f of ch.filters) { try { f.output.disconnect(); } catch (e) { /* ignore */ } }
+      ch.filters = list.map((f) => ({ ...this._buildFilter(f), id: f.id }));
+      let prev = ch.head;
+      for (const f of ch.filters) { prev.connect(f.input); prev = f.output; }
+      prev.connect(ch.tail);
+      ch.fkey = key;
+    }
+    list.forEach((f, i) => { const b = ch.filters[i]; if (b) b.set({ ...(AudioEngine.FILTERS[f.type] || {}).defaults, ...f }); });
+  }
+
+  // live = source is in the active scene (or global); volume 0..1 (can go to 2 for boost)
+  // monitoring: 'off' | 'monitor' (hear it, not on stream) | 'both' (hear it and stream it)
+  setLevel(id, { volume, muted, live, monitor, monitoring }) {
+    const ch = this.channels.get(id);
+    if (!ch) return;
+    const mode = monitoring || (monitor ? 'both' : 'off');
     const g = muted || !live ? 0 : volume;
     const now = this.ctx.currentTime;
     ch.gain.gain.setTargetAtTime(g, now, 0.015);
-    ch.monitor.gain.setTargetAtTime(monitor ? 1 : 0, now, 0.015);
+    ch.toStream.gain.setTargetAtTime(mode === 'monitor' ? 0 : 1, now, 0.015);
+    ch.monitor.gain.setTargetAtTime(mode === 'off' ? 0 : 1, now, 0.015);
   }
 
   // returns 0..1 meter value (peak, with fall-off), in a dB-ish scale

@@ -435,6 +435,99 @@ function check(name, cond, detail = '') {
   // Restore the original horizontal order and let vertical follow it again for the rest of the run.
   await page.evaluate((names) => { const app = window.__app; const sc = app.editScene(); sc.items.sort((a, b) => names.indexOf(app.collection.sources[a.sourceId].name) - names.indexOf(app.collection.sources[b.sourceId].name)); delete sc.vOrder; app.select(null); app.commit(); }, o0.h);
 
+  // ---- lists keep their place; Edit menu works in the Studio ----
+  const homeScn = await page.evaluate(() => window.__app.collection.currentSceneId);
+  await page.evaluate(() => { const app = window.__app; for (let i = 0; i < 14; i++) app.collection.scenes.push({ id: `extra${i}`, name: `Extra ${i}`, items: [] }); for (let i = 0; i < 14; i++) app.collection.sources[`extra${i}`] = { id: `extra${i}`, name: `Extra ${i}`, type: 'scene', settings: {} }; app.commit(); });
+  const scrolled = await page.evaluate(async () => {
+    const ul = document.getElementById('sceneList');
+    ul.scrollTop = 9999;
+    const before = ul.scrollTop;
+    const last = [...ul.querySelectorAll('.row-item')].pop();
+    last.click();
+    await new Promise((r) => setTimeout(r, 200));
+    window.__app.renderAll();
+    return { before, after: ul.scrollTop };
+  });
+  check('clicking a scene low in the list doesn’t jump the list to the top', scrolled.before > 0 && Math.abs(scrolled.after - scrolled.before) < 2, JSON.stringify(scrolled));
+  await page.locator('#sceneList .row-item').last().click();
+  const nScenes0 = await page.evaluate(() => window.__app.collection.scenes.length);
+  await page.evaluate(() => { window.__app.showHost.onMenu('copy'); window.__app.showHost.onMenu('paste'); });
+  const pasted1 = await page.evaluate(() => ({ n: window.__app.collection.scenes.length, cur: window.__app.editScene().name, tab: window.__app.tab }));
+  check('Edit › Copy / Paste on the Scenes list adds a copy of the scene', pasted1.n === nScenes0 + 1 && /copy/.test(pasted1.cur) && pasted1.tab === 'studio', JSON.stringify(pasted1));
+  await page.evaluate(() => window.__app.showHost.onMenu('duplicate'));
+  const dup1 = await page.evaluate(() => ({ n: window.__app.collection.scenes.length, tab: window.__app.tab }));
+  check('Edit › Duplicate in the Studio duplicates the scene (and stays in the Studio)', dup1.n === nScenes0 + 2 && dup1.tab === 'studio', JSON.stringify(dup1));
+  await page.evaluate((home) => { const app = window.__app; app.collection.scenes = app.collection.scenes.filter((s) => !/^extra|copy/.test(s.id) && !/Extra|copy/.test(s.name)); for (const k of Object.keys(app.collection.sources)) if (/^extra/.test(k) || (app.collection.sources[k].type === 'scene' && !app.collection.scenes.some((s) => s.id === k))) delete app.collection.sources[k]; app.collection.currentSceneId = home; app.collection.previewSceneId = home; app.pickScene(home); app.commit(); }, homeScn);
+  const srcDup = await page.evaluate(async () => {
+    const app = window.__app;
+    const it = app.editScene().items.find((i) => app.collection.sources[i.sourceId].type !== 'scene');
+    app.select(it.id);
+    app.editFocus = 'sources';
+    const n0 = app.editScene().items.length;
+    app.showHost.onMenu('duplicate');
+    const n1 = app.editScene().items.length;
+    const copy = app.editScene().items[app.editScene().items.length - 1];
+    const res = { n0, n1, separate: copy.sourceId !== it.sourceId, tab: app.tab };
+    app.removeItem(copy);
+    return res;
+  });
+  check('Edit › Duplicate on a source adds a separate copy', srcDup.n1 === srcDup.n0 + 1 && srcDup.separate && srcDup.tab === 'studio', JSON.stringify(srcDup));
+
+  // ---- audio: filters, advanced properties, doubled-sound check ----
+  const aud = await page.evaluate(async () => {
+    const app = window.__app;
+    const ch = app.mixerChannels().find((c) => app.audio.channels.has(c.src.id));
+    if (!ch) return { none: true };
+    const src = ch.src;
+    src.filters = [{ id: 'f1', type: 'compressor', enabled: true, ratio: 4, threshold: -20, attack: 5, release: 80, output: 2 }, { id: 'f2', type: 'noise_gate', enabled: true, open: -30, close: -40, attack: 10, hold: 100, release: 100 }, { id: 'f3', type: 'eq3', enabled: true, low: 3, mid: 0, high: -2 }];
+    src.audio = { mono: true, balance: -0.5, syncMs: 120 };
+    app.commit();
+    await new Promise((r) => setTimeout(r, 900));
+    app.renderMixer();
+    const c = app.audio.channels.get(src.id);
+    return {
+      name: src.name, filters: c ? c.filters.length : -1, gate: app.audio.gateReady,
+      delay: c ? +c.delay.delayTime.value.toFixed(3) : null, mono: c ? c.mono.channelCount : null, pan: c && c.pan.pan ? +c.pan.pan.value.toFixed(2) : null,
+      fx: !!document.querySelector(`#mixerList .channel[data-key="${src.id}"] .pill-fx`),
+    };
+  });
+  check('audio filters build in the engine (compressor, noise gate, EQ)', aud.filters === 3, JSON.stringify(aud));
+  check('noise gate runs as an AudioWorklet', aud.gate === true, JSON.stringify(aud));
+  check('mono, balance and sync offset reach the engine; mixer shows FX', aud.mono === 1 && aud.pan === -0.5 && aud.delay > 0.1 && aud.fx, JSON.stringify(aud));
+  await page.click('#btnAdvAudio');
+  await page.waitForSelector('.aap-table tbody tr');
+  await page.screenshot({ path: path.join(outDir, '1h-advanced-audio.png') });
+  const rowIdx = await page.evaluate(() => { const app = window.__app; const id = app.mixerChannels().find((c) => app.audio.channels.has(c.src.id)).src.id; return Object.values(app.collection.sources).filter((s) => app.isAudioSource(s)).findIndex((s) => s.id === id); });
+  await page.selectOption(`.aap-table tbody tr:nth-child(${rowIdx + 1}) select`, 'monitor');
+  const monOnly = await page.evaluate(() => { const app = window.__app; const src = app.mixerChannels().find((c) => app.audio.channels.has(c.src.id)).src; const c = app.audio.channels.get(src.id); return { mode: src.monitoring, toStream: c.toStream.gain.value }; });
+  await page.waitForTimeout(150);
+  const monOnly2 = await page.evaluate(() => { const app = window.__app; const src = app.mixerChannels().find((c) => app.audio.channels.has(c.src.id)).src; return app.audio.channels.get(src.id).toStream.gain.value; });
+  check('Monitor Only takes a source off the stream', monOnly.mode === 'monitor' && monOnly2 < 0.05, JSON.stringify({ ...monOnly, later: monOnly2 }));
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { const app = window.__app; const src = app.mixerChannels().find((c) => app.audio.channels.has(c.src.id)).src; app.audio && null; src.monitoring = 'off'; src.monitor = false; app.commit(); });
+  const fltId = await page.evaluate(() => { const app = window.__app; return app.mixerChannels().find((c) => app.audio.channels.has(c.src.id)).src.id; });
+  await page.click(`#mixerList .channel[data-key="${fltId}"] .pill-fx`);
+  await page.waitForSelector('.flt-item');
+  await page.screenshot({ path: path.join(outDir, '1i-audio-filters.png') });
+  await page.keyboard.press('Escape');
+  const dbl = await page.evaluate(() => {
+    const app = window.__app;
+    const ids = [];
+    for (const [type, name, settings] of [['audio_out', 'Desktop audio', {}], ['show_audio', 'Show audio', { bus: 'all' }], ['show_audio', 'Playlist only', { bus: 'playlist' }]]) {
+      const id = `dbl_${type}_${ids.length}`;
+      app.collection.sources[id] = { id, name, type, settings, volume: 1, muted: false, global: true };
+      ids.push(id);
+    }
+    app.runtimes.sync(app.collection);
+    app.commit();
+    app.renderMixer();
+    const warns = [...document.querySelectorAll('#mixerList .mix-warn')].map((w) => w.textContent);
+    return { warns, ids };
+  });
+  check('mixer warns when the same sound goes out twice (Desktop audio + show audio, two show buses)', dbl.warns.length >= 2 && /twice/.test(dbl.warns.join(' ')), dbl.warns.join(' || '));
+  await page.screenshot({ path: path.join(outDir, '1j-doubled-audio-warning.png') });
+  await page.evaluate((ids) => { const app = window.__app; for (const id of ids) { delete app.collection.sources[id]; app.runtimes.remove(id); } const src = app.mixerChannels().find((c) => app.audio.channels.has(c.src.id)) && app.mixerChannels().find((c) => app.audio.channels.has(c.src.id)).src; if (src) { src.filters = []; src.audio = {}; } app.commit(); }, dbl.ids);
+
   // ---- copy sources from one scene to another ----
   const sceneIds = await page.evaluate(() => window.__app.collection.scenes.map((s) => s.id));
   const homeId = await page.evaluate(() => window.__app.editScene().id);

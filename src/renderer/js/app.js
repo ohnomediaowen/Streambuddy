@@ -1,4 +1,4 @@
-import { h, $, clear, icon, fmtDuration, toast, mediaUrl, hostVideo } from './dom.js';
+import { h, $, clear, keepView, icon, fmtDuration, toast, mediaUrl, hostVideo } from './dom.js';
 import { AudioEngine } from './audio.js';
 import { RuntimeManager, SOURCE_TYPES } from './runtime.js';
 import { Compositor, CANVAS_KEYS, layerOrder, moveLayer, placeLayer } from './compositor.js';
@@ -8,6 +8,7 @@ import { ChatManager } from './chat.js';
 import { ShowHost } from './show-host.js';
 import { PhoneManager } from './phones.js';
 import { goLiveDialog, applySavedTitle } from './titles.js';
+import { applyAudio, monitoringOf, setMonitoring, doubledAudio, advancedAudioDialog, filtersDialog } from './audio-ui.js';
 import {
   sourceProperties, transformDialog, destinationDialog, settingsDialog, obsImportDialog,
   confirmDialog, promptDialog, contextMenu, phonesDialog, stingerDialog, hotkeyDialog, keyCombo, modal,
@@ -313,17 +314,56 @@ class App {
     this.commit();
   }
 
-  async duplicateScene(sc) {
+  // sc may be a copied scene from the clipboard; the copy goes after `after` (default: sc).
+  async duplicateScene(sc, after = sc) {
     const id = L.uid('scene');
-    const name = `${sc.name} copy`;
+    const taken = new Set(this.collection.scenes.map((x) => x.name));
+    let name = `${sc.name} copy`;
+    for (let n = 2; taken.has(name); n++) name = `${sc.name} copy ${n}`;
     this.collection.sources[id] = { id, name, type: 'scene', settings: {} };
     const ids = new Map();
-    const items = sc.items.map((it) => { const nid = L.uid('item'); ids.set(it.id, nid); return { ...JSON.parse(JSON.stringify(it)), id: nid }; });
-    const idx = this.collection.scenes.indexOf(sc);
+    const items = sc.items
+      .filter((it) => this.collection.sources[it.sourceId] && it.sourceId !== id)
+      .map((it) => { const nid = L.uid('item'); ids.set(it.id, nid); return { ...JSON.parse(JSON.stringify(it)), id: nid }; });
+    const idx = this.collection.scenes.indexOf(after);
     const copy = { id, name, items };
+    if (sc.transition) copy.transition = JSON.parse(JSON.stringify(sc.transition));
     if (Array.isArray(sc.vOrder)) copy.vOrder = sc.vOrder.map((x) => ids.get(x)).filter(Boolean);
-    this.collection.scenes.splice(idx + 1, 0, copy);
+    this.collection.scenes.splice(idx < 0 ? this.collection.scenes.length : idx + 1, 0, copy);
+    this.pickScene(id);
     this.commit();
+    return copy;
+  }
+
+  // ---------- Edit menu in the Studio: Cut / Copy / Paste / Duplicate / Delete ----------
+  // Acts on whichever panel you last worked in: the Scenes list or the Sources (canvas/list).
+  studioEdit(cmd) {
+    const onScenes = this.editFocus === 'scenes';
+    const it = this.selectedItem();
+    const sc = this.editScene();
+    if (cmd === 'copy' || cmd === 'cut') {
+      if (onScenes) { this.sceneClip = JSON.parse(JSON.stringify(sc)); this.clipKind = 'scene'; toast(`Copied scene “${sc.name}” — Paste adds a copy`, 'info', 2500); if (cmd === 'cut') this.removeScene(sc); }
+      else if (it) { this.copyItems([it]); this.clipKind = 'source'; if (cmd === 'cut') this.removeItem(it); }
+      else toast('Select a source or a scene to copy.');
+      return;
+    }
+    if (cmd === 'paste') {
+      if (this.clipKind === 'scene' && this.sceneClip) { this.duplicateScene(this.sceneClip, sc); return; }
+      if (this.clip) { this.pasteItems('reference'); return; }
+      toast('Nothing copied yet.');
+      return;
+    }
+    if (cmd === 'pasteCopy') { if (this.clip) this.pasteItems('duplicate'); return; }
+    if (cmd === 'duplicate') {
+      if (onScenes) { this.duplicateScene(sc); return; }
+      if (it) { const keep = this.clip; this.copyItems([it]); this.pasteItems('duplicate'); this.clip = keep; this.renderSources(); return; }
+      this.duplicateScene(sc);
+      return;
+    }
+    if (cmd === 'delete') {
+      if (onScenes) this.removeScene(sc);
+      else if (it) this.removeItem(it);
+    }
   }
 
   async renameScene(sc) {
@@ -749,6 +789,7 @@ class App {
     const list = (items || []).filter(Boolean);
     if (!list.length) return;
     this.clip = list.map((it) => JSON.parse(JSON.stringify(it)));
+    this.clipKind = 'source';
     toast(list.length === 1 ? `Copied ${this.collection.sources[list[0].sourceId]?.name || 'source'} — pick a scene and Paste` : `Copied ${list.length} sources`, 'info', 2500);
     this.renderSources();
   }
@@ -875,6 +916,7 @@ class App {
         : null,
       '-',
       { label: 'Copy', action: () => this.copyItems([item]) },
+      { label: 'Duplicate', action: () => { this.selectedId = item.id; this.editFocus = 'sources'; this.studioEdit('duplicate'); } },
       { label: 'Paste', disabled: !this.clip, action: () => this.pasteItems('reference') },
       { label: 'Paste as a copy', disabled: !this.clip, action: () => this.pasteItems('duplicate') },
       { label: 'Copy to other scenes…', action: () => this.copyToScenesDialog(item) },
@@ -983,6 +1025,7 @@ class App {
     $('#srcRemove').addEventListener('click', () => { const it = this.selectedItem(); if (it) this.removeItem(it); });
     $('#srcUp').addEventListener('click', () => { const it = this.selectedItem(); if (it) this.moveItem(it, 1); });
     $('#srcDown').addEventListener('click', () => { const it = this.selectedItem(); if (it) this.moveItem(it, -1); });
+    $('#btnAdvAudio').addEventListener('click', () => advancedAudioDialog(this));
     $('#btnPopout').prepend(icon('popout', 14), ' ');
     $('#btnPopout').addEventListener('click', () => this.popoutProgram());
     $('#srcCopy').addEventListener('click', () => { const it = this.selectedItem(); if (it) this.copyItems([it]); });
@@ -1009,6 +1052,17 @@ class App {
       m.addEventListener('pointerdown', () => this.setActiveCanvas(k));
     }
     document.addEventListener('keydown', (e) => this.onKey(e));
+    // Which panel Copy / Paste / Duplicate act on: the last one you clicked in.
+    const track = (sel, name) => { const el = $(sel); if (el) { el.addEventListener('pointerdown', () => { this.editFocus = name; }, true); el.addEventListener('focusin', () => { this.editFocus = name; }); } };
+    track('.panel-scenes', 'scenes');
+    track('.panel-sources', 'sources');
+    for (const k of CANVAS_KEYS) track(`.monitor[data-key="${k}"]`, 'sources');
+    // Hold mixer rebuilds while a fader or knob is in the hand.
+    const mix = $('#mixerList');
+    mix.addEventListener('pointerdown', (e) => { if (e.target.closest('input')) this._mixerHeld = true; });
+    const letGo = () => { if (!this._mixerHeld) return; this._mixerHeld = false; if (this._mixerPending) { this._mixerPending = false; this.renderMixer(); } };
+    window.addEventListener('pointerup', letGo);
+    window.addEventListener('pointercancel', letGo);
     $('.monitor[data-key="horizontal"]').classList.add('active');
   }
 
@@ -1033,14 +1087,15 @@ class App {
     const mod = e.ctrlKey || e.metaKey;
     if (mod && !e.altKey) {
       const k = e.key.toLowerCase();
-      if (k === 'c' && it) { e.preventDefault(); this.copyItems([it]); return; }
-      if (k === 'v' && this.clip) { e.preventDefault(); this.pasteItems(e.shiftKey ? 'duplicate' : 'reference'); return; }
-      if (k === 'd' && it) { e.preventDefault(); this.copyItems([it]); this.pasteItems('duplicate'); return; }
+      if (k === 'c') { e.preventDefault(); this.studioEdit('copy'); return; }
+      if (k === 'x') { e.preventDefault(); this.studioEdit('cut'); return; }
+      if (k === 'v') { e.preventDefault(); this.studioEdit(e.shiftKey ? 'pasteCopy' : 'paste'); return; }
+      if (k === 'd') { e.preventDefault(); this.studioEdit('duplicate'); return; }
       if (e.key === ']' && it) { e.preventDefault(); this.moveItem(it, e.shiftKey ? 'top' : 1); return; }
       if (e.key === '[' && it) { e.preventDefault(); this.moveItem(it, e.shiftKey ? 'bottom' : -1); return; }
     }
     switch (e.key) {
-      case 'Delete': case 'Backspace': if (it) { e.preventDefault(); this.removeItem(it); } break;
+      case 'Delete': case 'Backspace': if (this.editFocus === 'scenes' || it) { e.preventDefault(); this.studioEdit('delete'); } break;
       case 'ArrowLeft': if (it) { e.preventDefault(); ed.nudge(-step, 0); } break;
       case 'ArrowRight': if (it) { e.preventDefault(); ed.nudge(step, 0); } break;
       case 'ArrowUp': if (it) { e.preventDefault(); ed.nudge(0, -step); } break;
@@ -1092,16 +1147,19 @@ class App {
     this.drawOverlays();
   }
 
-  renderScenes() {
+  renderScenes() { keepView($('#sceneList'), () => this._renderScenes()); }
+
+  _renderScenes() {
     const ul = clear($('#sceneList'));
     this.collection.scenes.forEach((sc, i) => {
       const li = h('li', {
+        'data-key': sc.id,
         class: 'row-item' + (sc.id === this.editScene().id ? ' selected' : '') + (sc.id === this.collection.currentSceneId ? ' on-program' : ''),
         tabIndex: 0, role: 'option', 'aria-selected': String(sc.id === this.editScene().id),
         onClick: () => this.pickScene(sc.id),
         // Studio mode: double-click sends a scene straight to program (like OBS).
         onDblclick: () => { if (this.studioMode) { this.setPreviewScene(sc.id); this.transition(); } else this.renameScene(sc); },
-        onKeydown: (e) => { if (e.key === 'Enter') { e.stopPropagation(); this.pickScene(sc.id); } if (e.key === 'F2') this.renameScene(sc); },
+        onKeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey) { e.stopPropagation(); this.pickScene(sc.id); } if (e.key === 'F2' && !this.collection.scenes.some((x) => x.hotkey && x.hotkey === keyCombo(e))) this.renameScene(sc); },
         onContextmenu: (e) => {
           e.preventDefault();
           contextMenu(e.clientX, e.clientY, [
@@ -1109,6 +1167,8 @@ class App {
             { label: 'Rename…', action: () => this.renameScene(sc) },
             { label: sc.hotkey ? `Hotkey: ${sc.hotkey}…` : 'Set hotkey…', action: () => this.setSceneHotkey(sc) },
             { label: 'Duplicate', action: () => this.duplicateScene(sc) },
+            { label: 'Copy scene', action: () => { this.editFocus = 'scenes'; this.pickScene(sc.id); this.studioEdit('copy'); } },
+            { label: this.sceneClip && this.clipKind === 'scene' ? `Paste scene “${this.sceneClip.name}”` : 'Paste scene', disabled: !(this.sceneClip && this.clipKind === 'scene'), action: () => this.duplicateScene(this.sceneClip, sc) },
             { label: 'Paste copied source here', disabled: !this.clip, action: () => { const n = this.pasteItems('reference', sc); if (n) toast(`Pasted into ${sc.name}`, 'ok'); } },
             '-',
             { label: 'Delete', action: () => this.removeScene(sc) },
@@ -1124,7 +1184,9 @@ class App {
     });
   }
 
-  renderSources() {
+  renderSources() { keepView($('#sourceList'), () => this._renderSources()); }
+
+  _renderSources() {
     const ul = clear($('#sourceList'));
     const sc = this.editScene();
     if (!sc) return;
@@ -1170,6 +1232,7 @@ class App {
         }, h('span', { class: 'vis-letter' }, key === 'horizontal' ? 'H' : 'V'));
       };
       ul.append(h('li', {
+        'data-key': it.id,
         class: 'row-item' + (it.id === this.selectedId ? ' selected' : ''), tabIndex: 0, role: 'option',
         title: rt && rt.status ? rt.status : '',
         onClick: () => this.select(it.id),
@@ -1210,6 +1273,10 @@ class App {
     if (paste) paste.disabled = !this.clip;
   }
 
+  isAudioSource(s) {
+    return !!(SOURCE_TYPES[s.type] && SOURCE_TYPES[s.type].audio || (s.type === 'screen' && s.settings && s.settings.captureAudio));
+  }
+
   mixerChannels() {
     const sc = this.currentScene();
     const inScene = new Set(sc ? sc.items.filter((i) => (i.h ? i.h.visible !== false : true) || (i.v ? i.v.visible !== false : true)).map((i) => i.sourceId) : []);
@@ -1219,18 +1286,29 @@ class App {
       if (s && s.type === 'scene') { const ns = this.collection.scenes.find((x) => x.id === s.id); if (ns) ns.items.forEach((i) => inScene.add(i.sourceId)); }
     }
     return Object.values(this.collection.sources)
-      .filter((s) => SOURCE_TYPES[s.type] && SOURCE_TYPES[s.type].audio || (s.type === 'screen' && s.settings && s.settings.captureAudio))
+      .filter((s) => this.isAudioSource(s))
       .filter((s) => s.global || inScene.has(s.id))
       .map((s) => ({ src: s, live: true }));
   }
 
+  // Not while a fader is being dragged: rebuilding would drop it mid-move.
   renderMixer() {
+    if (this._mixerHeld) { this._mixerPending = true; return; }
+    keepView($('#mixerList'), () => this._renderMixer());
+  }
+
+  _renderMixer() {
     const host = clear($('#mixerList'));
     const chans = this.mixerChannels();
     const liveIds = new Set(chans.map((c) => c.src.id));
     // apply levels for every audio source
     for (const src of Object.values(this.collection.sources)) {
-      this.audio.setLevel(src.id, { volume: src.volume ?? 1, muted: !!src.muted, live: liveIds.has(src.id), monitor: !!src.monitor });
+      if (this.isAudioSource(src)) applyAudio(this, src, liveIds.has(src.id));
+    }
+    // The same sound going out twice (Desktop audio hearing Cue Stream's own playback, etc.)
+    for (const w of doubledAudio(this, chans)) {
+      host.append(h('div', { class: 'mix-warn', role: 'status' }, icon('warn', 14), h('span', null, w.text),
+        h('div', { class: 'mix-warn-fixes' }, w.fixes.map((f) => h('button', { class: 'btn btn-small', onClick: f.run }, f.label)))));
     }
     if (!chans.length) host.append(h('p', { class: 'muted empty-note' }, 'No audio in this scene yet. Add an audio input below.'));
     const devs = this.audioInputs || [];
@@ -1241,10 +1319,17 @@ class App {
       const dbLabel = h('span', { class: 'db' }, `${db} dB`);
       const meter = h('canvas', { class: 'meter', width: 300, height: 8, dataset: { id: src.id } });
       const rt = this.runtimes.get(src.id);
-      host.append(h('div', { class: 'channel' + (src.muted ? ' muted-ch' : ''), onContextmenu: (e) => {
+      host.append(h('div', { 'data-key': src.id, class: 'channel' + (src.muted ? ' muted-ch' : ''), onContextmenu: (e) => {
         e.preventDefault();
         const inAny = this.collection.scenes.some((sc) => sc.items.some((i) => i.sourceId === src.id));
         contextMenu(e.clientX, e.clientY, [
+          { label: 'Filters…', action: () => filtersDialog(this, src) },
+          { label: 'Advanced Audio Properties…', action: () => advancedAudioDialog(this) },
+          '-',
+          { label: 'Monitor Off', checked: monitoringOf(src) === 'off', action: () => { setMonitoring(src, 'off'); this.commit(); } },
+          { label: 'Monitor Only (mute output)', checked: monitoringOf(src) === 'monitor', action: () => { setMonitoring(src, 'monitor'); this.commit(); } },
+          { label: 'Monitor and Output', checked: monitoringOf(src) === 'both', action: () => { setMonitoring(src, 'both'); this.commit(); } },
+          '-',
           { label: 'Properties…', action: () => this.openItemProperties({ sourceId: src.id }) },
           { label: src.global ? 'Only in scenes it’s added to' : 'Always on (every scene)', action: () => { src.global = !src.global; this.commit(); } },
           { label: 'Remove from the mixer', disabled: inAny && !src.global, action: () => { if (inAny) src.global = false; else { delete this.collection.sources[src.id]; this.runtimes.remove(src.id); } this.commit(); } },
@@ -1253,6 +1338,9 @@ class App {
         h('div', { class: 'ch-head' },
           h('span', { class: 'name', title: rt && rt.status ? rt.status : src.name }, src.name),
           src.global ? h('span', { class: 'pill' }, 'always on') : null,
+          (src.filters || []).some((f) => f.enabled !== false) ? h('button', { class: 'pill pill-fx', title: 'Filters on this source', onClick: () => filtersDialog(this, src) }, 'FX') : null,
+          monitoringOf(src) === 'monitor' ? h('span', { class: 'pill pill-warn', title: 'Monitor Only: you hear it, the stream doesn’t' }, 'monitor only') : null,
+          (src.audio && (src.audio.mono || src.audio.balance || src.audio.syncMs)) ? h('span', { class: 'pill', title: [src.audio.mono ? 'Mono' : '', src.audio.balance ? `Balance ${Math.round(src.audio.balance * 100)}` : '', src.audio.syncMs ? `Sync +${src.audio.syncMs} ms` : ''].filter(Boolean).join(' · ') }, [src.audio.mono ? 'M' : '', src.audio.syncMs ? `+${src.audio.syncMs}ms` : ''].filter(Boolean).join(' ') || 'bal') : null,
           rt && rt.status && !rt.ready ? h('span', { class: 'warn', title: rt.status }, icon('warn', 13)) : null,
           dbLabel),
         src.type === 'audio_in' ? this.inputPicker(src, devs) : null,
@@ -1261,11 +1349,12 @@ class App {
           h('input', { type: 'range', min: 0, max: 1.5, step: 0.01, value: vol, 'aria-label': `${src.name} volume`, onInput: (e) => {
             src.volume = parseFloat(e.target.value);
             dbLabel.textContent = `${src.volume > 0 ? (20 * Math.log10(src.volume)).toFixed(1) : '-∞'} dB`;
-            this.audio.setLevel(src.id, { volume: src.volume, muted: !!src.muted, live: true, monitor: !!src.monitor });
+            this.audio.setLevel(src.id, { volume: src.volume, muted: !!src.muted, live: true, monitoring: monitoringOf(src) });
             this.markDirty();
           } }),
           h('button', { class: 'icon-btn' + (src.muted ? ' danger' : ''), 'aria-label': src.muted ? `Unmute ${src.name}` : `Mute ${src.name}`, 'aria-pressed': String(!!src.muted), title: src.muted ? 'Unmute' : 'Mute', onClick: () => { src.muted = !src.muted; this.commit(); } }, icon(src.muted ? 'mute' : 'speaker', 14)),
-          h('button', { class: 'icon-btn' + (src.monitor ? ' on' : ''), 'aria-label': `Monitor ${src.name}`, 'aria-pressed': String(!!src.monitor), title: 'Hear this source (monitoring)', onClick: () => { src.monitor = !src.monitor; this.commit(); } }, icon('headphones', 14)))));
+          h('button', { class: 'icon-btn' + (monitoringOf(src) !== 'off' ? ' on' : ''), 'aria-label': `Monitor ${src.name}`, 'aria-pressed': String(monitoringOf(src) !== 'off'), title: 'Hear this source (monitoring). Right-click the channel for Monitor Only.', onClick: () => { setMonitoring(src, monitoringOf(src) === 'off' ? 'both' : 'off'); this.commit(); } }, icon('headphones', 14)),
+          h('button', { class: 'icon-btn', 'aria-label': `${src.name} audio options`, title: 'Filters, advanced audio, monitoring', onClick: (e) => { const r = e.currentTarget.getBoundingClientRect(); e.currentTarget.closest('.channel').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: r.left, clientY: r.bottom + 2 })); } }, icon('gear', 14)))));
     }
     host.append(h('div', { class: 'mixer-add' },
       h('button', { class: 'btn btn-small', onClick: (e) => { const r = e.currentTarget.getBoundingClientRect(); this.addAudioInputMenu(r.left, r.top); } }, icon('plus', 14), ' Add audio input'),
