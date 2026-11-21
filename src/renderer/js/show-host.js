@@ -78,10 +78,20 @@ export class ShowHost {
 
   onMenu(cmd, arg) {
     const showTab = this.app.tab === 'show';
+    // In the Studio, Copy/Paste/Duplicate/Delete work on scenes and sources (typing in a box keeps
+    // normal text editing).
+    if (!showTab && ['copy', 'cut', 'paste', 'pasteCopy', 'duplicate', 'delete'].includes(cmd)) {
+      const ae = document.activeElement;
+      const typing = ae && ((/^(input|textarea)$/i.test(ae.tagName) && !/^(range|checkbox|radio|button)$/i.test(ae.type || '')) || ae.isContentEditable);
+      if (!typing && !document.querySelector('.modal-back')) { this.app.studioEdit(cmd); return; }
+      if (['copy', 'cut', 'paste'].includes(cmd)) window.cueline.nativeEdit(cmd);
+      return;
+    }
     if (!showTab && NATIVE_EDIT.has(cmd)) {
       if (cmd !== 'delete') window.cueline.nativeEdit(cmd);
       return;
     }
+    if (cmd === 'pasteCopy' && showTab) cmd = 'paste';
     if (!this.menuFn) return;
     if (!showTab && !STAY.has(cmd)) this.app.setTab('show');
     this.menuFn(cmd, arg);

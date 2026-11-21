@@ -24,6 +24,26 @@ export const $ = (sel, root = document) => root.querySelector(sel);
 
 export function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); return el; }
 
+// Rebuilds a list without moving it: keeps its scroll position and which row had focus
+// (rows mark themselves with data-key).
+export function keepView(el, build) {
+  if (!el) { build(); return; }
+  const top = el.scrollTop, left = el.scrollLeft;
+  const ae = document.activeElement;
+  const row = ae && el.contains(ae) ? ae.closest('[data-key]') : null;
+  const key = row ? row.dataset.key : null;
+  // Only for keyboard focus: a clicked row shouldn't keep grabbing keys (Enter = Transition etc.).
+  let kb = false;
+  try { kb = !!(ae && ae.matches(':focus-visible')); } catch (e) { kb = false; }
+  const wasRow = row === ae && kb;
+  build();
+  el.scrollTop = top; el.scrollLeft = left;
+  if (key) {
+    const n = [...el.querySelectorAll('[data-key]')].find((x) => x.dataset.key === key);
+    if (n && wasRow) n.focus({ preventScroll: true });
+  }
+}
+
 // Inline SVG icons (stroke style, 16px grid)
 const ICONS = {
   plus: 'M8 3v10M3 8h10',

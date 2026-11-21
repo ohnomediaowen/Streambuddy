@@ -174,16 +174,31 @@ class AudioOutRuntime extends BaseRuntime {
       return;
     }
     try {
-      let stream;
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: { mandatory: { chromeMediaSource: 'desktop' } },
-          video: { mandatory: { chromeMediaSource: 'desktop', maxWidth: 16, maxHeight: 16, maxFrameRate: 1 } },
-        });
-      } catch (legacyErr) {
-        await window.api.setCaptureTarget({ audio: true });
-        stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 1 }, audio: true });
+      let stream = null;
+      // Leave Cue Stream's own sound out of Desktop audio where the system allows it
+      // (restrictOwnAudio); otherwise the show's playback would reach the stream twice.
+      const sc = navigator.mediaDevices.getSupportedConstraints ? navigator.mediaDevices.getSupportedConstraints() : {};
+      if (sc.restrictOwnAudio) {
+        try {
+          await window.api.setCaptureTarget({ audio: true });
+          stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 1, width: 16, height: 16 }, audio: { restrictOwnAudio: true, suppressLocalAudioPlayback: false } });
+          if (!stream.getAudioTracks().length) { stopStream(stream); stream = null; }
+        } catch (e) { stream = null; }
       }
+      if (!stream) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: { mandatory: { chromeMediaSource: 'desktop' } },
+            video: { mandatory: { chromeMediaSource: 'desktop', maxWidth: 16, maxHeight: 16, maxFrameRate: 1 } },
+          });
+        } catch (legacyErr) {
+          await window.api.setCaptureTarget({ audio: true });
+          stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 1 }, audio: true });
+        }
+      }
+      const at = stream.getAudioTracks()[0];
+      const st = at && at.getSettings ? at.getSettings() : {};
+      this.excludesOwn = st.restrictOwnAudio === true;
       if (!stream.getAudioTracks().length) throw new Error('no audio track');
       for (const t of stream.getVideoTracks()) { t.stop(); stream.removeTrack(t); }
       this.stream = stream;

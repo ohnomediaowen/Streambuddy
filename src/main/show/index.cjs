@@ -472,6 +472,7 @@ function menuSections() {
         item('Cut', 'cut', 'CmdOrCtrl+X'),
         item('Copy', 'copy', 'CmdOrCtrl+C'),
         item('Paste', 'paste', 'CmdOrCtrl+V'),
+        item('Paste as Separate Copy (Studio)', 'pasteCopy', 'CmdOrCtrl+Shift+V'),
         item('Duplicate', 'duplicate', 'CmdOrCtrl+D'),
         display('Delete', 'delete', isMac ? 'Backspace' : 'Delete'),
         { type: 'separator' },
