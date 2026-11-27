@@ -304,6 +304,7 @@ function buildMenu() {
       role: 'help',
       submenu: [
         ...pick('Help').submenu,
+        { label: 'CueCam (phone and webcam cameras)…', click: () => shell.openExternal(`http://127.0.0.1:${cuecam ? cuecam.httpPort : 5757}/`) },
         { label: 'Cue Stream on GitHub', click: () => shell.openExternal('https://github.com/ohnomediaowen/Streambuddy') },
         { label: 'Show Log File', click: () => { const f = writeLog(); if (f) shell.showItemInFolder(f); } },
       ],
@@ -517,6 +518,17 @@ function registerIpc() {
   ipcMain.on('phones:command', (_e, id, cmd) => phones.command(id, cmd));
 }
 
+// CueCam (phone + webcam relay) runs inside Cue Stream. Idle cameras cost nothing; if the standalone
+// CueCam app already owns the ports, Cue Stream simply connects to that one instead.
+let cuecam = null;
+function startCueCam() {
+  try {
+    require('../../cuecam/server').start({ dataDir: path.join(app.getPath('userData'), 'CueCam') })
+      .then((s) => { cuecam = s; log(`CueCam relay on http://127.0.0.1:${s.httpPort}`); })
+      .catch((e) => log('CueCam relay not started: ' + (e && e.message)));
+  } catch (e) { log('CueCam relay not started: ' + (e && e.message)); }
+}
+
 app.whenReady().then(() => {
   migrateFromStreamBuddy();
   store = new Store({ dir: app.getPath('userData'), videosDir: app.getPath('videos'), safeStorage });
@@ -527,6 +539,7 @@ app.whenReady().then(() => {
   outputs.on('status', (s) => sendToUI('out:status', s));
   outputs.on('encoder-exit', (e) => sendToUI('out:encoder-exit', e));
   outputs.on('recording-saved', (e) => sendToUI('out:recording-saved', e));
+  startCueCam();
   phones = new PhoneCams({ dir: app.getPath('userData'), log, send: (ch, p) => sendToUI(ch, p) });
   show.setup({
     onCloseNow: () => finishClose(),
@@ -578,4 +591,7 @@ app.on('window-all-closed', () => {
   });
 });
 
-app.on('before-quit', () => { try { store.flush(); } catch (e) { /* ignore */ } });
+app.on('before-quit', () => {
+  try { store.flush(); } catch (e) { /* ignore */ }
+  if (cuecam) { try { cuecam.stop(); } catch (e) { /* ignore */ } }
+});

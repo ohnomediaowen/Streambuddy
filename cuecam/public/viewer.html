@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CueCam viewer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  #thumb { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #dbg { position: fixed; left: 8px; top: 8px; z-index: 9; display: none; white-space: pre; font: 14px/1.4 ui-monospace, Menlo, Consolas, monospace; color: #fff; background: rgba(0,0,0,.72); padding: 8px 12px; border-radius: 8px; }
+  #v { position: fixed; left: 50%; top: 50%; display: none; background: transparent; }
+</style>
+</head>
+<body>
+<img id="thumb" alt="">
+<video id="v" autoplay muted playsinline></video>
+<div id="dbg"></div>
+<script>
+  // OBS Browser Source / Cue Stream page:  /cam/1
+  //   ?fit=cover|fill|contain   ?bg=%23000000   ?mode=mjpeg  (force the plain JPEG stream)   ?debug=1  (show live diagnostics)
+  // Follows the camera's mode automatically: WebRTC (low latency) or MJPEG. Orientation is applied here.
+  (function () {
+    var q = new URLSearchParams(location.search);
+    var slot = (location.pathname.match(/\/cam\/(\d+)/) || [0, 1])[1];
+    var thumb = document.getElementById('thumb'), v = document.getElementById('v');
+    var fit = q.get('fit') || 'contain';
+    thumb.style.objectFit = fit; v.style.objectFit = fit;
+    if (q.get('bg')) document.body.style.background = q.get('bg');
+
+    var ws = null, src = null, pc = null, key = '', pending = [], timer = null, lastTime = -1, stall = 0, wasOpen = false;
+
+    function layout() {
+      var c = (src && src.config) || {};
+      var r = c.rotation || 0, swap = r === 90 || r === 270;
+      v.style.width = (swap ? innerHeight : innerWidth) + 'px';
+      v.style.height = (swap ? innerWidth : innerHeight) + 'px';
+      v.style.transform = 'translate(-50%,-50%) scale(' + (c.mirror ? -1 : 1) + ',' + (c.flip ? -1 : 1) + ') rotate(' + r + 'deg)';
+    }
+    addEventListener('resize', layout);
+
+    function showThumb(on) {
+      if (on) { if (!thumb.getAttribute('src')) thumb.src = '/cam/' + slot + '.mjpg?t=' + Date.now(); thumb.style.display = 'block'; }
+      else { thumb.style.display = 'none'; thumb.removeAttribute('src'); }
+    }
+
+    function teardown() {
+      clearTimeout(timer);
+      if (pc) { try { pc.close(); } catch (e) {} pc = null; }
+      v.style.display = 'none'; v.srcObject = null; pending = []; lastTime = -1; stall = 0;
+    }
+
+    function wantRtc() {
+      return q.get('mode') !== 'mjpeg' && src && src.online && src.config && src.config.mode === 'webrtc';
+    }
+
+    function startRtc() {
+      teardown();
+      showThumb(true);                       // thumbnail underneath until video is flowing
+      var my = pc = new RTCPeerConnection({ iceServers: [] });
+      pending = [];
+      my.ontrack = function (e) {
+        v.srcObject = e.streams[0] || new MediaStream([e.track]);
+        try { e.receiver.jitterBufferTarget = 0; } catch (x) {}
+        try { e.receiver.playoutDelayHint = 0; } catch (x) {}
+        v.play().catch(function () {});
+      };
+      my.onicecandidate = function (e) { if (e.candidate) send({ t: 'ice', candidate: e.candidate }); };
+      my.onconnectionstatechange = function () {
+        if (pc !== my) return;
+        if (my.connectionState === 'failed' || my.connectionState === 'closed') retry();
+      };
+      v.onplaying = function () { if (pc === my) { v.style.display = 'block'; showThumb(false); layout(); } };
+      send({ t: 'want' });
+      timer = setTimeout(function () { if (pc === my && v.style.display !== 'block') retry(); }, 8000);
+    }
+
+    function retry() { teardown(); showThumb(true); setTimeout(function () { if (wantRtc()) startRtc(); }, 800); }
+
+    function onSig(m) {
+      if (!pc || !m.sdp) return;
+      var my = pc;
+      my.setRemoteDescription(m.sdp).then(function () {
+        try {   // prefer hardware-friendly H.264, then VP8, when this browser can decode it
+          var tr = my.getTransceivers().filter(function (t) { return t.receiver && t.receiver.track && t.receiver.track.kind === 'video'; })[0];
+          var codecs = RTCRtpReceiver.getCapabilities('video').codecs;
+          var rank = function (c) { return /H264/i.test(c.mimeType) ? 0 : /VP8/i.test(c.mimeType) ? 1 : 2; };
+          if (tr && tr.setCodecPreferences) tr.setCodecPreferences(codecs.slice().sort(function (a, b) { return rank(a) - rank(b); }));
+        } catch (e) {}
+        pending.splice(0).forEach(function (c) { my.addIceCandidate(c).catch(function () {}); });
+        return my.createAnswer();
+      }).then(function (a) { return my.setLocalDescription(a); })
+        .then(function () { send({ t: 'sig', sdp: my.localDescription }); })
+        .catch(function () { if (pc === my) retry(); });
+    }
+
+    function onIce(m) {
+      if (!pc || !m.candidate) return;
+      if (pc.remoteDescription) pc.addIceCandidate(m.candidate).catch(function () {}); else pending.push(m.candidate);
+    }
+
+    function onSource(m) {
+      var prev = key;
+      src = m;
+      key = [m.id, m.online, wantRtc() ? 'rtc' : 'jpg'].join('|');
+      layout();
+      if (key === prev) return;
+      if (wantRtc()) startRtc();
+      else { teardown(); showThumb(true); }
+    }
+
+    function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+
+    function connect() {
+      ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/view?slot=' + slot);
+      ws.onopen = function () {
+        if (wasOpen) { key = ''; teardown(); thumb.removeAttribute('src'); showThumb(true); }   // relay restarted
+        wasOpen = true;
+      };
+      ws.onmessage = function (ev) {
+        var m = JSON.parse(ev.data);
+        if (m.t === 'source') onSource(m); else if (m.t === 'sig') onSig(m); else if (m.t === 'ice') onIce(m);
+      };
+      ws.onclose = function () { setTimeout(connect, 1000); };
+    }
+
+    // freeze watchdog: if the video stops advancing, restart the connection
+    setInterval(function () {
+      if (!pc || v.style.display !== 'block') return;
+      if (v.currentTime === lastTime) { if (++stall >= 4) retry(); } else { stall = 0; lastTime = v.currentTime; }
+    }, 1000);
+
+    if (q.get('debug')) {
+      var dbg = document.getElementById('dbg'), prev = null, why = '';
+      dbg.style.display = 'block';
+      setInterval(function () {
+        var L = [];
+        L.push('Camera ' + slot + ': ' + (src ? (src.name || 'empty') + ' · ' + (src.online ? 'online' : 'OFFLINE') + ' · mode ' + (src.config ? src.config.mode : '-') : 'waiting for CueCam relay…'));
+        var live = pc && v.style.display === 'block';
+        L.push('showing: ' + (live ? 'WebRTC video (low latency)' : pc ? 'JPEG preview while WebRTC connects… ice=' + pc.iceConnectionState + ' conn=' + pc.connectionState : 'JPEG stream' + (q.get('mode') === 'mjpeg' ? ' (forced by ?mode=mjpeg)' : src && src.config && src.config.mode === 'mjpeg' ? ' (camera is in MJPEG mode)' : ' (WebRTC not active)')));
+        if (!pc) { dbg.textContent = L.join('\n'); return; }
+        pc.getStats().then(function (rep) {
+          var codecs = {}, inb = null, pair = null;
+          rep.forEach(function (r) {
+            if (r.type === 'codec') codecs[r.id] = r.mimeType;
+            if (r.type === 'inbound-rtp' && r.kind === 'video') inb = r;
+            if (r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded') pair = r;
+          });
+          if (inb) {
+            var buf = 0;
+            if (prev && inb.jitterBufferEmittedCount > prev.n) buf = (inb.jitterBufferDelay - prev.d) / (inb.jitterBufferEmittedCount - prev.n) * 1000;
+            prev = { d: inb.jitterBufferDelay, n: inb.jitterBufferEmittedCount };
+            L.push('video: ' + (inb.frameWidth || 0) + 'x' + (inb.frameHeight || 0) + ' @ ' + Math.round(inb.framesPerSecond || 0) + ' fps · ' + (codecs[inb.codecId] || '?') + ' · lost ' + (inb.packetsLost || 0) + ' pkts');
+            L.push('receive buffer: ' + Math.round(buf) + ' ms   decode: ' + (inb.framesDecoded ? Math.round(inb.totalDecodeTime / inb.framesDecoded * 1000) : 0) + ' ms/frame');
+          }
+          if (pair) L.push('network round trip: ' + Math.round((pair.currentRoundTripTime || 0) * 1000) + ' ms');
+          dbg.textContent = L.join('\n');
+        }).catch(function () { dbg.textContent = L.join('\n'); });
+      }, 1000);
+    }
+
+    thumb.onerror = function () { setTimeout(function () { thumb.removeAttribute('src'); if (thumb.style.display !== 'none') showThumb(true); }, 1000); };
+    showThumb(true);
+    connect();
+  })();
+</script>
+</body>
+</html>

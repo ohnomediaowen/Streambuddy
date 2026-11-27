@@ -241,7 +241,7 @@ export async function sourceProperties(app, src, { isNew = false } = {}) {
       break;
     }
     case 'cuecam': {
-      extra.append(field('CueCam camera', select([[1, 'Camera 1'], [2, 'Camera 2'], [3, 'Camera 3'], [4, 'Camera 4']], s.slot || 1, (v) => { s.slot = Number(v); })));
+      extra.append(field('CueCam camera', select([1,2,3,4,5,6,7,8].map((n) => [n, 'Camera ' + n]), s.slot || 1, (v) => { s.slot = Number(v); })));
       extra.append(field('CueCam port', num(s.port || 5757, (v) => { s.port = v; }, { min: 1024, max: 65535 }), 'The port shown in the CueCam app (5757 unless you changed it).'));
       extra.append(h('p', { class: 'field-hint' }, 'Plays the camera in that CueCam slot directly (low latency) and follows CueCam’s rotate / mirror / flip and its Camera 1–4 order. CueCam must be running on this computer; phones connect to CueCam, not to Cue Stream. Don’t use a Browser source for CueCam — it is much slower.'));
       break;
@@ -351,6 +351,22 @@ export async function sourceProperties(app, src, { isNew = false } = {}) {
     default: break;
   }
 
+  // Any existing picture source can be switched to a CueCam camera in place: same layer, position
+  // and size in every scene, only what feeds it changes.
+  const SWITCHABLE = ['screen', 'camera', 'phone', 'image', 'media', 'browser', 'show_video', 'unsupported'];
+  if (!isNew && SWITCHABLE.includes(draft.type)) {
+    const sw = { slot: 0, port: 5757 };
+    const portField = field('CueCam port', num(5757, (v) => { sw.port = v; }, { min: 1024, max: 65535 }), 'Shown in the CueCam app (5757 unless you changed it).');
+    portField.style.display = 'none';
+    const pick = select([[0, 'Keep this source as it is'], ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, 'CueCam Camera ' + n])], 0, (v) => {
+      sw.slot = Number(v);
+      portField.style.display = sw.slot ? '' : 'none';
+      draft.__switch = sw.slot ? sw : null;
+    });
+    body.append(h('hr'), field('Use a CueCam camera instead', pick, 'Keeps this layer’s position, size and place in every scene. Press Save to switch.'), portField);
+    draft.__sw = sw;
+  }
+
   return new Promise((resolve) => {
     modal({
       title: isNew ? `Add ${SOURCE_TYPES[draft.type].label.toLowerCase()}` : `${src.name} properties`,
@@ -358,7 +374,11 @@ export async function sourceProperties(app, src, { isNew = false } = {}) {
       wide: draft.type === 'screen',
       actions: [
         { label: 'Cancel', onClick: (c) => c(null) },
-        { label: isNew ? 'Add source' : 'Save', primary: true, onClick: (c) => c(draft) },
+        { label: isNew ? 'Add source' : 'Save', primary: true, onClick: (c) => {
+          if (draft.__switch) { draft.type = 'cuecam'; draft.settings = { slot: draft.__switch.slot, port: draft.__switch.port || 5757 }; delete draft.needsSetup; }
+          delete draft.__switch; delete draft.__sw;
+          c(draft);
+        } },
       ],
       onClose: (r) => { if (draft.__cleanup) draft.__cleanup(); delete draft.__cleanup; resolve(r); },
     });

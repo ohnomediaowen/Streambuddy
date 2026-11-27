@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CueCam — phone camera</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0d12">
+<link rel="icon" href="/favicon.png">
+<style>
+  :root { color-scheme: dark; --bg:#0b0d12; --card:#151a24; --line:#262d3b; --txt:#e8ecf4; --mut:#8a93a6; --acc:#5b8cff; --ok:#33d17a; --bad:#ff5d6c; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--txt); font: 16px/1.4 -apple-system, system-ui, sans-serif; min-height: 100%; }
+  main { max-width: 560px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 24px); }
+  h1 { font-size: 20px; margin: 0 0 2px; } .sub { color: var(--mut); margin: 0 0 16px; font-size: 14px; }
+  .preview { position: relative; background: #000; border-radius: 14px; overflow: hidden; aspect-ratio: 16/9; border: 1px solid var(--line); }
+  .preview video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .badge { position: absolute; left: 10px; top: 10px; background: rgba(0,0,0,.65); border-radius: 999px; padding: 4px 12px; font-size: 14px; font-weight: 600; }
+  .row { display: flex; gap: 10px; margin-top: 12px; }
+  button, input { font: inherit; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--txt); padding: 14px 16px; }
+  button { flex: 1; font-weight: 600; } button.primary { background: var(--acc); border-color: var(--acc); color: #fff; }
+  button.stop { background: var(--bad); border-color: var(--bad); color: #fff; }
+  button:disabled { opacity: .45; }
+  input { width: 100%; }
+  label { display: block; color: var(--mut); font-size: 13px; margin: 14px 0 6px; }
+  .status { margin-top: 14px; color: var(--mut); font-size: 14px; min-height: 20px; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--mut); margin-right: 8px; }
+  .dot.live { background: var(--ok); } .dot.err { background: var(--bad); }
+  .err { color: var(--bad); margin-top: 12px; font-size: 14px; }
+  .err a { color: var(--acc); }
+  #dim { position: fixed; inset: 0; background: #000; color: #333; display: none; align-items: center; justify-content: center; z-index: 10; font-size: 14px; }
+  #dim.on { display: flex; }
+</style>
+</head>
+<body>
+<main>
+  <h1>CueCam</h1>
+  <p class="sub">Turns this phone into a camera for your computer.</p>
+
+  <div class="preview"><video id="pv" autoplay muted playsinline></video><div class="badge" id="badge">Not started</div></div>
+
+  <label for="name">Name of this camera</label>
+  <input id="name" maxlength="40" autocomplete="off" autocapitalize="words" placeholder="iPhone">
+
+  <div class="row">
+    <button id="go" class="primary">Start camera</button>
+  </div>
+  <div class="row">
+    <button id="flip" disabled>Front / back</button>
+    <button id="dimBtn" disabled>Dim screen</button>
+  </div>
+
+  <div class="status"><span id="dot" class="dot"></span><span id="status">Tap Start camera and allow access.</span></div>
+  <div id="err" class="err" hidden></div>
+</main>
+<div id="dim">Tap to wake</div>
+
+<script src="/producer.js"></script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const ua = navigator.userAgent;
+  const device = /iPad/.test(ua) ? 'iPad' : /iPhone/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Phone' : 'Phone';
+  let id = localStorage.getItem('cuecam.phoneId');
+  if (!id) { id = 'ph-' + Math.random().toString(36).slice(2, 10); localStorage.setItem('cuecam.phoneId', id); }
+  const nameEl = $('name');
+  nameEl.value = localStorage.getItem('cuecam.phoneName') || device;
+
+  let producer = null, facing = 'environment', wake = null;
+
+  function showError(html) { const e = $('err'); e.innerHTML = html; e.hidden = !html; }
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    $('go').disabled = true;
+    showError('This page is not allowed to use the camera because the connection is not trusted. ' +
+      'Reload and tap <b>Show Details → visit this website</b>, or <a href="/cert.cer">install the CueCam certificate</a> ' +
+      '(Settings → General → About → Certificate Trust Settings).');
+  }
+
+  function openStream(cfg) {
+    const long = cfg.maxLongEdge > 1280 ? 1920 : cfg.maxLongEdge > 640 ? 1280 : 640;
+    return navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: cfg.facing }, width: { ideal: long }, height: { ideal: Math.round(long * 9 / 16) }, frameRate: { ideal: cfg.fps } },
+    });
+  }
+
+  function onStatus(s) {
+    const live = s.state === 'live';
+    $('dot').className = 'dot ' + (live ? 'live' : s.state === 'error' ? 'err' : '');
+    $('badge').textContent = s.state === 'idle' ? 'Not started' : (s.slot ? 'Camera ' + s.slot : 'No slot free');
+    if (s.state === 'error') { $('status').textContent = 'Stopped.'; showError(s.message); return; }
+    if (s.state === 'connecting') $('status').textContent = s.message || 'Connecting to your computer…';
+    else if (live) $('status').textContent = (s.w ? s.w + '×' + s.h + ' · ' : '') + s.fps + ' fps · ' + (s.kbps / 1000).toFixed(1) + ' Mbit/s';
+    else if (s.state === 'idle') $('status').textContent = 'Stopped.';
+  }
+
+  async function requestWake() {
+    try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
+  }
+  document.addEventListener('visibilitychange', () => { if (producer && document.visibilityState === 'visible') requestWake(); });
+
+  $('go').onclick = async () => {
+    if (producer) {
+      producer.stop(); producer = null;
+      $('go').textContent = 'Start camera'; $('go').className = 'primary';
+      $('flip').disabled = true; $('dimBtn').disabled = true;
+      if (wake) { wake.release().catch(() => {}); wake = null; }
+      return;
+    }
+    showError('');
+    const name = nameEl.value.trim() || device;
+    localStorage.setItem('cuecam.phoneName', name);
+    producer = new CueProducer({
+      wsUrl: 'wss://' + location.host + '/ws/produce', id, name, kind: 'phone',
+      openStream, video: $('pv'), onStatus,
+    });
+    try {
+      await producer.start();
+      $('go').textContent = 'Stop'; $('go').className = 'stop';
+      $('flip').disabled = false; $('dimBtn').disabled = false;
+      requestWake();
+    } catch (e) { producer = null; }
+  };
+
+  nameEl.onchange = () => {
+    const n = nameEl.value.trim() || device;
+    localStorage.setItem('cuecam.phoneName', n);
+    if (producer) producer.setName(n);
+  };
+
+  $('flip').onclick = () => {
+    facing = producer && producer.cfg.facing === 'user' ? 'environment' : 'user';
+    fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, config: { facing } }) });
+  };
+
+  $('dimBtn').onclick = () => $('dim').classList.add('on');
+  $('dim').onclick = () => $('dim').classList.remove('on');
+})();
+</script>
+</body>
+</html>

@@ -38,6 +38,8 @@
     },
     "files": [
       "src/**/*",
+      "cuecam/server/**/*",
+      "cuecam/public/**/*",
       "package.json"
     ],
     "asarUnpack": [

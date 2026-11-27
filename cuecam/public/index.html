@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CueCam</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/favicon.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="/favicon.png" width="28" height="28" alt=""><span>CueCam</span></div>
+  <div class="grow"></div>
+  <label class="switch" title="Turn off to save CPU while streaming"><input type="checkbox" id="previews" checked> Live previews</label>
+  <span class="pill" id="conn">connecting…</span>
+</header>
+
+<main>
+  <section class="panel" id="connect">
+    <h2>Connect an iPhone</h2>
+    <div class="connect-grid">
+      <div class="qr" id="qr"></div>
+      <div>
+        <ol class="steps">
+          <li>Put the phone on the <b>same Wi-Fi</b> as this computer.</li>
+          <li>Scan the code (or type the address) in <b>Safari</b>.</li>
+          <li>Tap <b>Show Details → visit this website</b> once (self-signed certificate), then <b>Start camera</b>.</li>
+        </ol>
+        <div id="urls" class="urls"></div>
+        <p class="hint">Works with every iPhone and iPad running iOS 14.3 or newer, and with Android Chrome. No app to install.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><h2>Cameras</h2><span class="hint">Drag a camera onto another to swap, or use ◀ ▶. OBS and Cue Stream always point at Camera 1–8, so reordering never breaks your scenes.</span><button class="btn sm" id="moreCams" type="button" style="display:none"></button></div>
+    <div class="slots" id="slots"></div>
+  </section>
+
+  <section>
+    <div class="sec-head"><h2>Sources</h2><span class="hint">Drag a source onto a camera slot, or use the menu.</span></div>
+    <div class="sources" id="sources"></div>
+  </section>
+
+  <section>
+    <div class="sec-head"><h2>Webcams on this computer</h2><span class="hint">Shared only while CueCam is running.</span></div>
+    <div class="panel">
+      <button id="detect" class="btn">Detect webcams</button>
+      <div id="webcams" class="webcams"></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><h2>Use in OBS and Cue Stream</h2></div>
+    <div class="panel help">
+      <p><b>OBS:</b> Add source → <b>Browser</b> → URL <code>http://127.0.0.1:<span class="hp">5757</span>/cam/1</code>, width 1920, height 1080. Use <code>/cam/2</code> … <code>/cam/8</code> for the others. (If OBS runs on another computer, use this computer's address instead of 127.0.0.1.)</p>
+      <p><b>Cue Stream / FFmpeg / VLC:</b> open the raw stream <code>http://127.0.0.1:<span class="hp">5757</span>/cam/1.mjpg</code>. Snapshot: <code>/cam/1.jpg</code>. Everything above is also available as JSON at <code>/api/state</code>.</p>
+      <div id="allurls" class="urls"></div>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast" hidden></div>
+<script src="/producer.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

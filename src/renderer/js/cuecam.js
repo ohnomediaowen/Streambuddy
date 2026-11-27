@@ -1,4 +1,4 @@
-// CueCam camera client: plays one CueCam slot (Camera 1–4) as a live MediaStream over WebRTC,
+// CueCam camera client: plays one CueCam slot (Camera 1–8) as a live MediaStream over WebRTC,
 // straight into Cue Stream's own window. Unlike a Browser source (a hidden offscreen page whose every
 // frame is copied through IPC as a bitmap), this hands the decoded video to the compositor directly.
 //

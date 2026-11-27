@@ -458,7 +458,22 @@ class CueCamRuntime extends BaseRuntime {
       onStatus: (t) => { if (!this.ready) { this.status = t; this.ctx.onChange(); } },
     });
     this.client.videoTime = () => (this.ready ? this.video.currentTime : 0);
+    // Only connect while a scene that shows this camera is on screen (preview or program); the phone
+    // and CueCam stop streaming to Cue Stream a few seconds after it is hidden.
+    this._on = false; this._used = 0;
+    this._idle = setInterval(() => { if (this._on && performance.now() - this._used > 5000) this._sleep(); }, 1500);
+    this.status = `CueCam Camera ${this.slot}: starts when it is in a scene`;
+  }
+  _wake() {
+    if (this._on) return;
+    this._on = true; this.status = `Waiting for CueCam Camera ${this.slot}…`;
     this.client.start();
+  }
+  _sleep() {
+    this._on = false;
+    this.client.stop();
+    this.ready = false; this.video.srcObject = null;
+    this.status = `CueCam Camera ${this.slot}: starts when it is in a scene`;
   }
   _stream(stream) {
     if (!stream) {
@@ -478,6 +493,8 @@ class CueCamRuntime extends BaseRuntime {
   }
   get drawable() {
     const v = this.video;
+    this._used = performance.now();
+    if (!this._on) this._wake();
     if (!this.ready || !v.videoWidth) return null;
     const c = this.cfg, rot = ((c.rotation | 0) % 360 + 360) % 360;
     this._dims();
@@ -494,7 +511,7 @@ class CueCamRuntime extends BaseRuntime {
     g.drawImage(v, -vw / 2, -vh / 2, vw, vh);
     return cv;
   }
-  destroy() { if (this.client) this.client.stop(); super.destroy(); if (this.video) this.video.srcObject = null; }
+  destroy() { clearInterval(this._idle); if (this.client) this.client.stop(); super.destroy(); if (this.video) this.video.srcObject = null; }
 }
 
 // Video and image cues from the show (show-video.js). Every Show video source shows the same output.
