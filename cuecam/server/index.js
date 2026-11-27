@@ -41,6 +41,23 @@ function listen(server, port, host) {
   });
 }
 
+// Phones (Safari) often offer WebRTC candidates under a private "xxxx.local" mDNS name. Chrome can resolve
+// those, but Cue Stream's Electron window and many Windows setups can't, so the connection never
+// completes. The relay knows the phone's real LAN address (its WebSocket peer), so it swaps the name for it.
+function unmdns(c, ip) {
+  if (!c || !ip) return c;
+  const addr = String(ip).replace(/^::ffff:/, '');
+  if (!/^\d+\.\d+\.\d+\.\d+$/.test(addr) || addr.startsWith('127.')) return c;
+  const fix = (line) => String(line).replace(/(candidate:\S+ \d+ \w+ \d+ )[0-9a-f-]+\.local( \d+ typ host)/i, `$1${addr}$2`);
+  if (typeof c === 'string') return fix(c);
+  if (typeof c.candidate === 'string') return { ...c, candidate: fix(c.candidate) };
+  return c;
+}
+function unmdnsSdp(sdp, ip) {
+  if (!sdp || typeof sdp.sdp !== 'string') return sdp;
+  return { ...sdp, sdp: sdp.sdp.split('\r\n').map((l) => (l.startsWith('a=candidate:') ? 'a=' + unmdns(l.slice(2), ip) : l)).join('\r\n') };
+}
+
 async function start(opts = {}) {
   const publicDir = opts.publicDir || path.join(__dirname, '..', 'public');
   const dataDir = opts.dataDir || path.join(os.homedir(), '.cuecam');
@@ -231,7 +248,7 @@ async function start(opts = {}) {
         else if (msg.t === 'rtcstats' && dev) hub.setRtcStats(dev, msg);
         else if ((msg.t === 'sig' || msg.t === 'ice') && dev) {
           const v = viewers.get(msg.vid);
-          if (v && v.dev === dev.id && v.conn.open) v.conn.send(JSON.stringify({ t: msg.t, sdp: msg.sdp, candidate: msg.candidate }));
+          if (v && v.dev === dev.id && v.conn.open) { const ip = conn.socket && conn.socket.remoteAddress; v.conn.send(JSON.stringify({ t: msg.t, sdp: unmdnsSdp(msg.sdp, ip), candidate: unmdns(msg.candidate, ip) })); }
         }
       });
       conn.on('close', () => { if (dev) hub.disconnectProducer(dev, conn); });
@@ -310,4 +327,4 @@ async function start(opts = {}) {
   };
 }
 
-module.exports = { start, lanAddresses };
+module.exports = { _unmdns: unmdns, start, lanAddresses };
