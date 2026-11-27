@@ -456,6 +456,7 @@ class CueCamRuntime extends BaseRuntime {
       onStream: (stream) => this._stream(stream),
       onSource: (m) => { this.cfg = m.config || {}; this._dims(); this.ctx.onChange(); },
       onStatus: (t) => { if (!this.ready) { this.status = t; this.ctx.onChange(); } },
+      onMjpeg: (url) => this._mjpeg(url),
     });
     this.client.videoTime = () => (this.ready ? this.video.currentTime : 0);
     // Only connect while a scene that shows this camera is on screen (preview or program); the phone
@@ -485,21 +486,32 @@ class CueCamRuntime extends BaseRuntime {
     this.ready = true; this.status = '';
     this._dims(); this.ctx.onChange();
   }
+  // Fallback picture: CueCam's MJPEG stream over local HTTP (no WebRTC / UDP needed).
+  _mjpeg(url) {
+    if (!url) { if (this.img) { this.img.onload = null; this.img.removeAttribute('src'); } this.img = null; this.mj = false; this.ready = false; return; }
+    this.video.srcObject = null;
+    const img = this.img = new Image();
+    this.mj = true; this.ready = false;
+    img.onload = () => { if (this.img !== img) return; this.ready = true; this.status = ''; this._dims(); this.ctx.onChange(); };
+    img.onerror = () => { if (this.img === img) { this.ready = false; this.status = `Can’t load CueCam Camera ${this.slot}…`; this.ctx.onChange(); } };
+    img.src = url;
+  }
   _dims() {
-    const vw = this.video.videoWidth, vh = this.video.videoHeight;
+    const vw = this.mj && this.img ? this.img.naturalWidth : this.video.videoWidth, vh = this.mj && this.img ? this.img.naturalHeight : this.video.videoHeight;
     if (!vw || !vh) return;
-    const swap = (this.cfg.rotation | 0) % 180 !== 0;
+    const swap = !this.mj && (this.cfg.rotation | 0) % 180 !== 0;   // MJPEG frames arrive already rotated by CueCam
     this.nativeW = swap ? vh : vw; this.nativeH = swap ? vw : vh;
   }
   get drawable() {
-    const v = this.video;
+    const v = this.mj && this.img ? this.img : this.video;
     this._used = performance.now();
     if (!this._on) this._wake();
-    if (!this.ready || !v.videoWidth) return null;
-    const c = this.cfg, rot = ((c.rotation | 0) % 360 + 360) % 360;
+    const vw = this.mj ? v.naturalWidth : v.videoWidth, vh = this.mj ? v.naturalHeight : v.videoHeight;
+    if (!this.ready || !vw) return null;
+    const c = this.mj ? {} : this.cfg, rot = ((c.rotation | 0) % 360 + 360) % 360;
     this._dims();
-    if (!rot && !c.mirror && !c.flip) return v;
-    const vw = v.videoWidth, vh = v.videoHeight, cw = this.nativeW, ch = this.nativeH;
+    if (!this.mj && !rot && !c.mirror && !c.flip) return v;
+    const cw = this.nativeW, ch = this.nativeH;
     const cv = this.canvas;
     if (cv.width !== cw) cv.width = cw;
     if (cv.height !== ch) cv.height = ch;

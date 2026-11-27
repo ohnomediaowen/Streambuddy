@@ -6,11 +6,13 @@
 //   ws://127.0.0.1:PORT/ws/view?slot=N   <- signaling + which camera is in the slot + its orientation
 
 export class CueCamClient {
-  constructor({ host = '127.0.0.1', port = 5757, slot = 1, onStream, onSource, onStatus }) {
+  constructor({ host = '127.0.0.1', port = 5757, slot = 1, onStream, onSource, onStatus, onMjpeg }) {
     this.host = host; this.port = port; this.slot = slot;
     this.onStream = onStream || (() => {});
     this.onSource = onSource || (() => {});
     this.onStatus = onStatus || (() => {});
+    this.onMjpeg = onMjpeg || (() => {});    // (url | null): plain-HTTP picture instead of WebRTC
+    this.fails = 0; this.useMjpeg = false;
     this.ws = null; this.pc = null; this.src = null; this.key = ''; this.pending = [];
     this.stopped = false; this.wasOpen = false;
   }
@@ -22,7 +24,7 @@ export class CueCamClient {
   }
 
   stop() {
-    this.stopped = true;
+    this.stopped = true; this._stopMjpeg();
     clearInterval(this._watch); clearTimeout(this._retryT); clearTimeout(this._connT); clearTimeout(this._wsT);
     this._teardown();
     if (this.ws) { try { this.ws.close(); } catch (e) { /* ignore */ } this.ws = null; }
@@ -56,11 +58,14 @@ export class CueCamClient {
   _onSource(m) {
     this.src = m;
     this.onSource(m);
-    const key = `${m.id}|${m.online}`;
+    const wantMjpeg = !!(m.config && m.config.mode === 'mjpeg');
+    const key = `${m.id}|${m.online}|${wantMjpeg}`;
     if (key === this.key) return;
     this.key = key;
-    if (m.online) this._startRtc();
-    else { this._teardown(); this.onStatus(m.id ? `${m.name || 'The camera in slot ' + this.slot} is offline — open the CueCam page on the phone` : `Nothing is in CueCam Camera ${this.slot} yet`); }
+    this.fails = 0;
+    if (m.online && wantMjpeg) this._startMjpeg();
+    else if (m.online) { this._stopMjpeg(); this._startRtc(); }
+    else { this._teardown(); this._stopMjpeg(); this.onStatus(m.id ? `${m.name || 'The camera in slot ' + this.slot} is offline — open the CueCam page on the phone` : `Nothing is in CueCam Camera ${this.slot} yet`); }
   }
 
   _startRtc() {
@@ -82,10 +87,28 @@ export class CueCamClient {
       if (pc.connectionState === 'failed' || pc.connectionState === 'closed') this._retry();
     };
     this._send({ t: 'want' });
-    this._connT = setTimeout(() => { if (this.pc === pc && !this.gotMedia) this._retry(); }, 8000);
+    this._connT = setTimeout(() => { if (this.pc === pc && !this.gotMedia) this._retry(); }, 5000);
   }
 
+  // WebRTC could not connect (firewall, Wi-Fi isolation, mDNS...). The picture can still come through the
+  // relay as MJPEG over plain local HTTP, so switch this camera to that mode instead of staying stuck.
+  _fallback() {
+    this.onStatus(`WebRTC could not connect to ${(this.src && this.src.name) || 'the camera'} — switching to the standard (MJPEG) picture…`);
+    try {
+      const c = new WebSocket(`ws://${this.host}:${this.port}/ws/control`);
+      c.onopen = () => { try { c.send(JSON.stringify({ t: 'config', id: this.src.id, config: { mode: 'mjpeg' } })); } catch (e) { /* ignore */ } setTimeout(() => { try { c.close(); } catch (e) { /* ignore */ } }, 400); };
+      c.onerror = () => { try { c.close(); } catch (e) { /* ignore */ } };
+    } catch (e) { /* ignore */ }
+    this._startMjpeg();           // don't wait for the relay to echo the new mode back
+  }
+  _startMjpeg() {
+    this._teardown(); this.useMjpeg = true;
+    this.onMjpeg(`http://${this.host}:${this.port}/cam/${this.slot}.mjpg?t=${Date.now()}`);
+  }
+  _stopMjpeg() { if (this.useMjpeg) { this.useMjpeg = false; this.onMjpeg(null); } }
+
   _retry() {
+    if (++this.fails >= 2 && this.src && this.src.online && !this.useMjpeg) { this._fallback(); return; }
     this._teardown();
     clearTimeout(this._retryT);
     this._retryT = setTimeout(() => { if (!this.stopped && this.src && this.src.online) this._startRtc(); }, 800);
