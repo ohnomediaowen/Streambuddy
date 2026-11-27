@@ -240,6 +240,12 @@ export async function sourceProperties(app, src, { isNew = false } = {}) {
       draft.__cleanup = off;
       break;
     }
+    case 'cuecam': {
+      extra.append(field('CueCam camera', select([[1, 'Camera 1'], [2, 'Camera 2'], [3, 'Camera 3'], [4, 'Camera 4']], s.slot || 1, (v) => { s.slot = Number(v); })));
+      extra.append(field('CueCam port', num(s.port || 5757, (v) => { s.port = v; }, { min: 1024, max: 65535 }), 'The port shown in the CueCam app (5757 unless you changed it).'));
+      extra.append(h('p', { class: 'field-hint' }, 'Plays the camera in that CueCam slot directly (low latency) and follows CueCam’s rotate / mirror / flip and its Camera 1–4 order. CueCam must be running on this computer; phones connect to CueCam, not to Cue Stream. Don’t use a Browser source for CueCam — it is much slower.'));
+      break;
+    }
     case 'show_video': {
       const H = app.settings.canvases.horizontal;
       extra.append(h('p', { class: 'muted' }, 'Shows what the video and image cues in the Show tab are playing, with their fades. Their sound goes to this source’s mixer channel. Add it to any scene; every Show video source shows the same picture.'));

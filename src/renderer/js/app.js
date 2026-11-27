@@ -638,7 +638,7 @@ class App {
   }
 
   addSourceMenu(x, y) {
-    const types = ['camera', 'phone', 'screen', 'audio_in', 'audio_out', '-', 'show_video', 'show_audio', '-', 'image', 'media', 'text', 'color', 'browser', 'chat', 'scene'];
+    const types = ['camera', 'phone', 'cuecam', 'screen', 'audio_in', 'audio_out', '-', 'show_video', 'show_audio', '-', 'image', 'media', 'text', 'color', 'browser', 'chat', 'scene'];
     const items = types.map((t) => (t === '-' ? '-' : { label: SOURCE_TYPES[t].label, action: () => this.addSource(t) }));
     const existing = Object.values(this.collection.sources).filter((s) => s.type !== 'scene' && s.type !== 'unsupported');
     if (existing.length) {
@@ -671,6 +671,7 @@ class App {
     if (type === 'audio_in' || type === 'audio_out') base.global = false;
     if (type === 'show_audio') { base.global = true; base.settings = { bus: 'all' }; }
     if (type === 'phone') base.settings = { useAudio: true };
+    if (type === 'cuecam') base.settings = { slot: 1, port: 5757 };
     const draft = await sourceProperties(this, base, { isNew: true });
     if (!draft) return;
     this.collection.sources[draft.id] = draft;

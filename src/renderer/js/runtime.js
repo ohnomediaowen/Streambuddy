@@ -1,6 +1,7 @@
 // Live runtimes for sources: owns the media elements / streams that the
 // compositor draws and the audio nodes the mixer controls.
 import { mediaUrl, hostVideo, unhostVideo } from './dom.js';
+import { CueCamClient } from './cuecam.js';
 
 const IS_WIN = navigator.userAgent.includes('Windows');
 const IS_MAC = navigator.userAgent.includes('Macintosh');
@@ -9,6 +10,7 @@ export const SOURCE_TYPES = {
   screen: { label: 'Screen or window', icon: 'screen', video: true, audio: false },
   camera: { label: 'Camera (webcam, Iriun, NDI, capture card)', icon: 'camera', video: true, audio: false },
   phone: { label: 'Phone camera (over Wi-Fi)', icon: 'phone', video: true, audio: true },
+  cuecam: { label: 'CueCam camera (from the CueCam app)', icon: 'phone', video: true, audio: false },
   show_video: { label: 'Show video (video and image cues)', icon: 'film', video: true, audio: true },
   show_audio: { label: 'Show audio (cues, sound pad, playlist)', icon: 'cues', video: false, audio: true },
   audio_in: { label: 'Microphone / audio input', icon: 'mic', video: false, audio: true },
@@ -435,6 +437,66 @@ class PhoneRuntime extends BaseRuntime {
   destroy() { super.destroy(); if (this.off) this.off(); if (this.el) this.el.srcObject = null; }
 }
 
+// A camera from the CueCam app (Camera 1-4 slot). Plays over WebRTC inside this window, so it is as fast as a
+// normal camera; CueCam's rotate / mirror / flip settings are applied here as the picture is drawn.
+class CueCamRuntime extends BaseRuntime {
+  async init() {
+    const s = this.src.settings || {};
+    this.slot = Math.max(1, Math.min(8, s.slot | 0 || 1));
+    this.video = hostVideo(document.createElement('video'));
+    this.video.muted = true; this.video.playsInline = true; this.video.autoplay = true;
+    this.el = this.video;                      // BaseRuntime.destroy() un-hosts this
+    this.canvas = document.createElement('canvas');
+    this.cfg = {};
+    this.video.onresize = () => { this._dims(); this.ctx.onChange(); };
+    this.video.onloadedmetadata = this.video.onresize;
+    this.status = `Waiting for CueCam Camera ${this.slot}…`;
+    this.client = new CueCamClient({
+      host: '127.0.0.1', port: s.port | 0 || 5757, slot: this.slot,
+      onStream: (stream) => this._stream(stream),
+      onSource: (m) => { this.cfg = m.config || {}; this._dims(); this.ctx.onChange(); },
+      onStatus: (t) => { if (!this.ready) { this.status = t; this.ctx.onChange(); } },
+    });
+    this.client.videoTime = () => (this.ready ? this.video.currentTime : 0);
+    this.client.start();
+  }
+  _stream(stream) {
+    if (!stream) {
+      if (this.ready) { this.ready = false; this.video.srcObject = null; this.status = `Reconnecting to CueCam Camera ${this.slot}…`; this.ctx.onChange(); }
+      return;
+    }
+    this.video.srcObject = stream;
+    this.video.play().catch(() => {});
+    this.ready = true; this.status = '';
+    this._dims(); this.ctx.onChange();
+  }
+  _dims() {
+    const vw = this.video.videoWidth, vh = this.video.videoHeight;
+    if (!vw || !vh) return;
+    const swap = (this.cfg.rotation | 0) % 180 !== 0;
+    this.nativeW = swap ? vh : vw; this.nativeH = swap ? vw : vh;
+  }
+  get drawable() {
+    const v = this.video;
+    if (!this.ready || !v.videoWidth) return null;
+    const c = this.cfg, rot = ((c.rotation | 0) % 360 + 360) % 360;
+    this._dims();
+    if (!rot && !c.mirror && !c.flip) return v;
+    const vw = v.videoWidth, vh = v.videoHeight, cw = this.nativeW, ch = this.nativeH;
+    const cv = this.canvas;
+    if (cv.width !== cw) cv.width = cw;
+    if (cv.height !== ch) cv.height = ch;
+    const g = cv.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.translate(cw / 2, ch / 2);
+    g.scale(c.mirror ? -1 : 1, c.flip ? -1 : 1);
+    g.rotate(rot * Math.PI / 180);
+    g.drawImage(v, -vw / 2, -vh / 2, vw, vh);
+    return cv;
+  }
+  destroy() { if (this.client) this.client.stop(); super.destroy(); if (this.video) this.video.srcObject = null; }
+}
+
 // Video and image cues from the show (show-video.js). Every Show video source shows the same output.
 class ShowVideoRuntime extends BaseRuntime {
   async init() {
@@ -489,7 +551,7 @@ class NullRuntime extends BaseRuntime {
 const CLASSES = {
   screen: ScreenRuntime, camera: CameraRuntime, audio_in: AudioInRuntime, audio_out: AudioOutRuntime,
   image: ImageRuntime, media: MediaRuntime, text: TextRuntime, color: ColorRuntime, browser: BrowserRuntime, chat: ChatRuntime,
-  phone: PhoneRuntime, show_video: ShowVideoRuntime, show_audio: ShowAudioRuntime,
+  phone: PhoneRuntime, cuecam: CueCamRuntime, show_video: ShowVideoRuntime, show_audio: ShowAudioRuntime,
   scene: NullRuntime, unsupported: NullRuntime,
 };
 

@@ -1,0 +1,131 @@
+// CueCam camera client: plays one CueCam slot (Camera 1–4) as a live MediaStream over WebRTC,
+// straight into Cue Stream's own window. Unlike a Browser source (a hidden offscreen page whose every
+// frame is copied through IPC as a bitmap), this hands the decoded video to the compositor directly.
+//
+// Talks to the CueCam relay (https://github.com/ohnomediaowen/cue-cam) on this computer:
+//   ws://127.0.0.1:PORT/ws/view?slot=N   <- signaling + which camera is in the slot + its orientation
+
+export class CueCamClient {
+  constructor({ host = '127.0.0.1', port = 5757, slot = 1, onStream, onSource, onStatus }) {
+    this.host = host; this.port = port; this.slot = slot;
+    this.onStream = onStream || (() => {});
+    this.onSource = onSource || (() => {});
+    this.onStatus = onStatus || (() => {});
+    this.ws = null; this.pc = null; this.src = null; this.key = ''; this.pending = [];
+    this.stopped = false; this.wasOpen = false;
+  }
+
+  start() {
+    this.stopped = false;
+    this._connect();
+    this._watch = setInterval(() => this._freezeCheck(), 1000);
+  }
+
+  stop() {
+    this.stopped = true;
+    clearInterval(this._watch); clearTimeout(this._retryT); clearTimeout(this._connT); clearTimeout(this._wsT);
+    this._teardown();
+    if (this.ws) { try { this.ws.close(); } catch (e) { /* ignore */ } this.ws = null; }
+  }
+
+  _send(o) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); }
+
+  _connect() {
+    if (this.stopped) return;
+    this.onStatus(`Looking for CueCam on port ${this.port}… is the CueCam app running?`);
+    const ws = new WebSocket(`ws://${this.host}:${this.port}/ws/view?slot=${this.slot}`);
+    this.ws = ws;
+    ws.onopen = () => {
+      if (this.wasOpen) { this.key = ''; this._teardown(); }      // relay restarted
+      this.wasOpen = true;
+    };
+    ws.onmessage = (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m.t === 'source') this._onSource(m);
+      else if (m.t === 'sig') this._onSig(m);
+      else if (m.t === 'ice') this._onIce(m);
+    };
+    ws.onclose = () => {
+      if (this.ws === ws) this.ws = null;
+      this._teardown(); this.key = '';
+      if (!this.stopped) { this.onStatus(`Can’t reach CueCam on port ${this.port}. Start the CueCam app.`); this._wsT = setTimeout(() => this._connect(), 1500); }
+    };
+    ws.onerror = () => { try { ws.close(); } catch (e) { /* ignore */ } };
+  }
+
+  _onSource(m) {
+    this.src = m;
+    this.onSource(m);
+    const key = `${m.id}|${m.online}`;
+    if (key === this.key) return;
+    this.key = key;
+    if (m.online) this._startRtc();
+    else { this._teardown(); this.onStatus(m.id ? `${m.name || 'The camera in slot ' + this.slot} is offline — open the CueCam page on the phone` : `Nothing is in CueCam Camera ${this.slot} yet`); }
+  }
+
+  _startRtc() {
+    this._teardown();
+    this.onStatus(`Connecting to ${(this.src && this.src.name) || 'the camera'}…`);
+    const pc = this.pc = new RTCPeerConnection({ iceServers: [] });
+    this.pending = [];
+    this.gotMedia = false; this.lastTime = -1; this.stall = 0;
+    pc.ontrack = (e) => {
+      const stream = e.streams[0] || new MediaStream([e.track]);
+      try { e.receiver.jitterBufferTarget = 0; } catch (x) { /* optional */ }
+      try { e.receiver.playoutDelayHint = 0; } catch (x) { /* optional */ }
+      this.gotMedia = true; clearTimeout(this._connT);
+      this.onStream(stream);
+    };
+    pc.onicecandidate = (e) => { if (e.candidate) this._send({ t: 'ice', candidate: e.candidate }); };
+    pc.onconnectionstatechange = () => {
+      if (this.pc !== pc) return;
+      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') this._retry();
+    };
+    this._send({ t: 'want' });
+    this._connT = setTimeout(() => { if (this.pc === pc && !this.gotMedia) this._retry(); }, 8000);
+  }
+
+  _retry() {
+    this._teardown();
+    clearTimeout(this._retryT);
+    this._retryT = setTimeout(() => { if (!this.stopped && this.src && this.src.online) this._startRtc(); }, 800);
+  }
+
+  _teardown() {
+    clearTimeout(this._connT);
+    if (this.pc) { try { this.pc.close(); } catch (e) { /* ignore */ } this.pc = null; }
+    this.pending = [];
+    this.onStream(null);
+  }
+
+  _onSig(m) {
+    const pc = this.pc;
+    if (!pc || !m.sdp) return;
+    pc.setRemoteDescription(m.sdp).then(() => {
+      try {   // prefer H.264 (hardware decode), then VP8
+        const tr = pc.getTransceivers().find((t) => t.receiver && t.receiver.track && t.receiver.track.kind === 'video');
+        const codecs = RTCRtpReceiver.getCapabilities('video').codecs;
+        const rank = (c) => (/H264/i.test(c.mimeType) ? 0 : /VP8/i.test(c.mimeType) ? 1 : 2);
+        if (tr && tr.setCodecPreferences) tr.setCodecPreferences(codecs.slice().sort((a, b) => rank(a) - rank(b)));
+      } catch (e) { /* optional */ }
+      for (const c of this.pending.splice(0)) pc.addIceCandidate(c).catch(() => {});
+      return pc.createAnswer();
+    }).then((a) => pc.setLocalDescription(a))
+      .then(() => this._send({ t: 'sig', sdp: pc.localDescription }))
+      .catch(() => { if (this.pc === pc) this._retry(); });
+  }
+
+  _onIce(m) {
+    if (!this.pc || !m.candidate) return;
+    if (this.pc.remoteDescription) this.pc.addIceCandidate(m.candidate).catch(() => {});
+    else this.pending.push(m.candidate);
+  }
+
+  // The runtime reports the <video> clock; if it stops advancing for 4 s, reconnect.
+  reportTime(t) {
+    if (!this.pc || !this.gotMedia) return;
+    if (t === this.lastTime) { if (++this.stall >= 4) this._retry(); } else { this.stall = 0; this.lastTime = t; }
+  }
+
+  _freezeCheck() { if (this.videoTime) this.reportTime(this.videoTime()); }
+}

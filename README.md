@@ -37,6 +37,7 @@ Switch tabs with the buttons at the top or Ctrl/⌘+Alt+1 and 2.
 ### Cameras
 
 - **Phone cameras over Wi-Fi, no app needed.** Click **Phones** (or Broadcast › Connect a Phone Camera), scan the QR code with each iPhone or Android phone, accept the one-time certificate warning, name the camera and tap **Start camera**. Then add a **Phone camera** source and pick the phone. Each phone can send 720p, 1080p or 4K at 30 or 60 fps, switch between its lenses, and shows a red **ON AIR** border while it's in the live scene. Connect as many as your network can carry.
+- **CueCam camera source.** If you run the CueCam app, add a **CueCam camera** source and pick Camera 1–4. It plays CueCam's low-latency WebRTC feed straight into the studio, with its rotate/mirror/flip settings applied. Use this instead of a Browser source pointed at CueCam, which is much slower.
 - **Iriun Webcam, NDI and others** appear as normal **Camera** sources once their app is running: Iriun Webcam, NDI through the free NDI Tools (*NDI Webcam Input* on Windows, *NDI Virtual Input* on Mac), Camo, OBS Virtual Camera and capture cards.
 
 ### Audio outputs and Dante
