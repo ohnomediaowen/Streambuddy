@@ -510,6 +510,7 @@ class CueCamRuntime extends BaseRuntime {
     if (!url) { if (this.img) { this.img.onload = null; this.img.removeAttribute('src'); } this.img = null; this.mj = false; this.ready = false; return; }
     this.video.srcObject = null;
     const img = this.img = new Image();
+    img.crossOrigin = 'anonymous';   // else the canvas is tainted and captureStream (going live) throws
     this.mj = true; this.ready = false;
     img.onload = () => { if (this.img !== img) return; this.ready = true; this.status = ''; this._dims(); this.ctx.onChange(); };
     img.onerror = () => { if (this.img === img) { this.ready = false; this.status = `Can’t load CueCam Camera ${this.slot}…`; this.ctx.onChange(); } };
