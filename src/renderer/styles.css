@@ -204,6 +204,13 @@ body[data-platform="darwin"] .topbar { padding-left: 14px; }
 
 /* ---------- chat column ---------- */
 body.chat-closed .stage { grid-template-columns: minmax(0, 1fr) auto; }
+
+/* ---------- vertical canvas switched off: it goes away and the horizontal one takes its room ---------- */
+body.no-vertical .monitor-v { display: none; }
+body.no-vertical .stage { grid-template-columns: minmax(0, 1fr) clamp(260px, 22vw, 340px); }
+body.no-vertical.chat-closed .stage { grid-template-columns: minmax(0, 1fr); }
+body.no-vertical .legend .lg-v, body.no-vertical .order-for { display: none; }
+#btnVertical[aria-pressed="false"] { color: var(--muted, #8b93a3); }
 body.chat-closed .chat-col { display: none; }
 #btnChat[aria-pressed="true"] { color: var(--text); }
 .chat-col {

@@ -103,6 +103,7 @@ class App {
 
     this.bindChrome();
     this.applyStudioMode(!!this.settings.studioMode);
+    this.applyVertical();
     this.showHost.mount($('#showView'));
     this.phones.onChange(() => { this.updateTally(); if (this._phonesDialog) this._phonesDialog.refresh(); });
     setInterval(() => this.updateTally(), 1000);
@@ -501,6 +502,30 @@ class App {
     this.renderAll();
   }
 
+  // Switches the vertical canvas off or on. Off: it is not drawn, its window goes away and the
+  // horizontal canvas takes the room. It can't be switched off while it is streaming or recording.
+  canvasOn(k) { return k !== 'vertical' || this.settings.verticalEnabled !== false; }
+
+  async setVerticalEnabled(on) {
+    on = !!on;
+    if (!on && (this.isLive('vertical') || this.isRecording('vertical'))) { toast('Stop the vertical stream and recording first.'); return; }
+    this.settings = await window.api.saveSettings({ verticalEnabled: on });
+    this.applyVertical();
+  }
+
+  applyVertical() {
+    const on = this.settings.verticalEnabled !== false;
+    this.verticalOn = on;
+    document.body.classList.toggle('no-vertical', !on);
+    this.compositor.setCanvasEnabled('vertical', on);
+    const b = $('#btnVertical');
+    b.setAttribute('aria-pressed', String(on));
+    b.textContent = on ? 'Vertical: on' : 'Vertical: off';
+    if (!on && this.activeCanvas === 'vertical') this.setActiveCanvas('horizontal');
+    // The screens changed size: let the editors and the studio-mode screens refit.
+    requestAnimationFrame(() => { for (const k of CANVAS_KEYS) { this.editors[k].layout(); this.fitProgram(k); } this.renderAll(); });
+  }
+
   async setStudioMode(on) {
     this.settings = await window.api.saveSettings({ studioMode: !!on });
     this.applyStudioMode(on);
@@ -535,6 +560,8 @@ class App {
       if (r) this.saveTransition({ stinger: r });
     });
     $('#btnStudio').addEventListener('click', () => this.setStudioMode(!this.studioMode));
+    $('#btnVertical').addEventListener('click', () => this.setVerticalEnabled(!this.verticalOn));
+    $('#btnVertical').addEventListener('mousedown', (e) => e.preventDefault());
     $('#btnTransition').addEventListener('click', () => this.transition());
     $('#btnCut').addEventListener('click', () => this.transition('cut'));
     // Switcher buttons don't take keyboard focus, so Enter / Shift+Enter keep meaning Transition / Cut.
@@ -974,7 +1001,7 @@ class App {
   isRecording(key) { return this.captures[key].want.record; }
 
   async goLiveAll(opts = {}) {
-    const keys = CANVAS_KEYS.filter((k) => this.destsFor(k).some((d) => d.enabled !== false && d.hasKey));
+    const keys = CANVAS_KEYS.filter((k) => this.canvasOn(k) && this.destsFor(k).some((d) => d.enabled !== false && d.hasKey));
     if (!keys.length) { toast('Add a destination to go live.'); settingsDialog(this, 'destinations'); return; }
     if (keys.some((k) => this.isLive(k))) { for (const k of CANVAS_KEYS) if (this.isLive(k)) await this.stopLive(k); return; }
     if (opts.ask && this.settings.askTitle !== false) { if (!(await goLiveDialog(this, keys))) return; }
@@ -996,7 +1023,7 @@ class App {
   async recordAll() {
     const rec = CANVAS_KEYS.filter((k) => this.isRecording(k));
     if (rec.length) { for (const k of rec) await this.toggleRecord(k); return; }
-    const keys = CANVAS_KEYS.filter((k) => this.settings.recording.canvases[k]);
+    const keys = CANVAS_KEYS.filter((k) => this.canvasOn(k) && this.settings.recording.canvases[k]);
     if (!keys.length) { toast('Choose which canvases to record in Settings → Recording.'); return; }
     for (const k of keys) await this.toggleRecord(k);
   }

@@ -74,6 +74,7 @@ export class Compositor {
     this.getCollection = getCollection;
     this.getPreviewId = getPreviewId;
     this.trans = null;
+    this.disabledKeys = new Set();   // canvases switched off in the UI: not drawn at all
     this.previewCanvases = null;
     this.getTakes = getTakes;
     this.getSettings = getSettings;
@@ -168,6 +169,9 @@ export class Compositor {
 
   get transitioning() { return !!this.trans; }
 
+  // Switches a canvas off (or back on). An off canvas is not drawn, so it costs nothing.
+  setCanvasEnabled(key, on) { if (on) this.disabledKeys.delete(key); else this.disabledKeys.add(key); }
+
   // Ids of the sources in any scene that is on air right now.
   liveSourceIds() {
     return liveSourceIds(this.getCollection(), { previewId: this.previewCanvases ? this.getPreviewId() : null, trans: this.trans });
@@ -252,6 +256,7 @@ export class Compositor {
     }
     const takes = this.getTakes();
     for (const k of CANVAS_KEYS) {
+      if (this.disabledKeys.has(k)) continue;
       const g = this.ctx2d[k];
       const { width, height } = this.canvases[k];
       g.globalAlpha = 1;
@@ -265,6 +270,7 @@ export class Compositor {
     if (this.previewCanvases) {
       const pid = this.getPreviewId() || col.currentSceneId;
       for (const k of CANVAS_KEYS) {
+        if (this.disabledKeys.has(k)) continue;
         const g = this.previewCtx[k];
         const { width, height } = this.previewCanvases[k];
         g.globalAlpha = 1;
