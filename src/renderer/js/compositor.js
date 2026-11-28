@@ -1,6 +1,30 @@
 // Draws the active scene onto the horizontal and vertical program canvases.
 const L = window.SBLayout;
 
+// Which sources are in a scene that is on air: the program scene, the studio-mode preview scene, both
+// ends of a running transition, and any scenes nested inside those. Videos play only while they are
+// on air, so the studio is not decoding every clip in every scene next to the stream encoder.
+export function liveSourceIds(col, { previewId = null, trans = null } = {}) {
+  const out = new Set();
+  if (!col) return out;
+  const seen = new Set();
+  const addScene = (id, depth) => {
+    if (!id || seen.has(id) || depth > 8) return;
+    seen.add(id);
+    const sc = (col.scenes || []).find((s) => s.id === id);
+    if (!sc) return;
+    for (const it of sc.items || []) {
+      out.add(it.sourceId);
+      const src = col.sources && col.sources[it.sourceId];
+      if (src && src.type === 'scene') addScene(src.id, depth + 1);
+    }
+  };
+  addScene(col.currentSceneId, 0);
+  addScene(previewId, 0);
+  if (trans) { addScene(trans.from, 0); addScene(trans.to, 0); }
+  return out;
+}
+
 export const CANVAS_KEYS = ['horizontal', 'vertical'];
 export const T_KEY = { horizontal: 'h', vertical: 'v' };
 
@@ -143,6 +167,11 @@ export class Compositor {
   }
 
   get transitioning() { return !!this.trans; }
+
+  // Ids of the sources in any scene that is on air right now.
+  liveSourceIds() {
+    return liveSourceIds(this.getCollection(), { previewId: this.previewCanvases ? this.getPreviewId() : null, trans: this.trans });
+  }
 
   // Preview canvases exist only in studio mode (they cost a second render of each canvas).
   setPreview(on) {

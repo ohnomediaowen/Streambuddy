@@ -115,6 +115,7 @@ class App {
     this.meterLoop();
     setInterval(() => this.renderStatusbar(), 2000);
     setInterval(() => this.sampleVideoSpeed(), 1000);
+    setInterval(() => this.syncMedia(), 250);
     document.addEventListener('pointerdown', () => this.audio.resume(), { once: false });
     if (!this.ffmpegOk) toast('FFmpeg could not start — streaming and recording are disabled. See Settings → Encoding.', 'error', 10000);
   }
@@ -400,12 +401,18 @@ class App {
     if (id === this.collection.currentSceneId) return false;
     if (!this.compositor.switchScene(id, opts || this.transitionOpts())) return false;
     if (!this.studioMode) this.selectedId = null;
+    this.syncMedia();
     const sc = this.currentScene();
     for (const it of sc.items) { const r = this.runtimes.get(it.sourceId); if (r) r.onActivate(); }
     this.markDirty();
     this.renderAll();
     this.updateTally();
     return true;
+  }
+
+  // Plays the videos that are on air and pauses the rest.
+  syncMedia() {
+    if (this.compositor && this.runtimes) this.runtimes.syncLive(this.compositor.liveSourceIds());
   }
 
   // A click on a scene: in studio mode it goes to preview, otherwise straight to program.

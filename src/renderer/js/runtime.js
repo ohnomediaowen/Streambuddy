@@ -34,6 +34,7 @@ class BaseRuntime {
   }
   async init() {}
   onActivate() {}
+  setLive() {}
   destroy() { this.ctx.audio.detach(this.src.id); if (this.el && this.el.tagName === 'VIDEO') unhostVideo(this.el); }
   get drawable() { return this.ready ? this.el : null; }
 }
@@ -248,12 +249,26 @@ class MediaRuntime extends BaseRuntime {
     try {
       this.ctx.audio.attach(this.src.id, this.ctx.audio.ctx.createMediaElementSource(v));
     } catch (e) { /* audio graph unavailable */ }
-    v.play().catch(() => {});
+    // Starts paused with its first frames loading. It only plays while its scene is on air (setLive):
+    // every video in every scene decoding at once, next to the stream encoder, starved the CPU and
+    // froze the live picture and sound for seconds.
+    this.live = false;
+  }
+  // Plays while the source is in a scene that is on air; off air it pauses and rewinds, so the first
+  // frames stay buffered and it starts instantly when its scene is taken.
+  setLive(on) {
+    const v = this.el;
+    if (!v || on === this.live) return;
+    this.live = on;
+    if (on) { v.play().catch(() => {}); return; }
+    v.pause();
+    if ((this.src.settings || {}).restartOnActivate !== false && v.readyState >= 1) { try { v.currentTime = 0; } catch (e) { /* not seekable yet */ } }
   }
   get drawable() { return this.ready && this.nativeW ? this.el : null; }
   onActivate() {
     const s = this.src.settings || {};
-    if (this.el && s.restartOnActivate !== false) { this.el.currentTime = 0; this.el.play().catch(() => {}); }
+    this.live = true;
+    if (this.el && s.restartOnActivate !== false) { if (this.el.currentTime > 0.05 || this.el.ended) this.el.currentTime = 0; this.el.play().catch(() => {}); } else if (this.el) this.el.play().catch(() => {});
   }
   destroy() { super.destroy(); if (this.el) { this.el.pause(); this.el.removeAttribute('src'); this.el.load(); } }
 }
@@ -602,6 +617,11 @@ export class RuntimeManager {
     this.map.set(src.id, r);
     r.init().catch((e) => { r.status = e.message; }).finally(() => this.ctx.onChange());
     return r;
+  }
+
+  // Tells every source whether it is on air (see Compositor.liveSourceIds).
+  syncLive(ids) {
+    for (const [id, r] of this.map) r.setLive(ids.has(id));
   }
 
   // Recreate after settings changed
