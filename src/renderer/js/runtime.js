@@ -454,6 +454,10 @@ class PhoneRuntime extends BaseRuntime {
 
 // A camera from the CueCam app (Camera 1-4 slot). Plays over WebRTC inside this window, so it is as fast as a
 // normal camera; CueCam's rotate / mirror / flip settings are applied here as the picture is drawn.
+// A camera stays connected this long after it leaves the screen, so switching back to it is instant
+// and cameras don't reconnect during a show. The phone stops sending only after this.
+const CAMERA_IDLE_MS = 120000;
+
 class CueCamRuntime extends BaseRuntime {
   async init() {
     const s = this.src.settings || {};
@@ -475,9 +479,9 @@ class CueCamRuntime extends BaseRuntime {
     });
     this.client.videoTime = () => (this.ready ? this.video.currentTime : 0);
     // Only connect while a scene that shows this camera is on screen (preview or program); the phone
-    // and CueCam stop streaming to Cue Stream a few seconds after it is hidden.
+    // and CueCam stop streaming to Cue Stream two minutes after it is hidden (CAMERA_IDLE_MS).
     this._on = false; this._used = 0;
-    this._idle = setInterval(() => { if (this._on && performance.now() - this._used > 5000) this._sleep(); }, 1500);
+    this._idle = setInterval(() => { if (this._on && performance.now() - this._used > CAMERA_IDLE_MS) this._sleep(); }, 1500);
     this.status = `CueCam Camera ${this.slot}: starts when it is in a scene`;
   }
   _wake() {

@@ -73,7 +73,7 @@ export class CueCamClient {
     this.onStatus(`Connecting to ${(this.src && this.src.name) || 'the camera'}…`);
     const pc = this.pc = new RTCPeerConnection({ iceServers: [] });
     this.pending = [];
-    this.gotMedia = false; this.lastTime = -1; this.stall = 0;
+    this.gotMedia = false; this.lastTime = -1; this.stall = 0; this.good = 0;
     pc.ontrack = (e) => {
       const stream = e.streams[0] || new MediaStream([e.track]);
       try { e.receiver.jitterBufferTarget = 0; } catch (x) { /* optional */ }
@@ -107,8 +107,10 @@ export class CueCamClient {
   }
   _stopMjpeg() { if (this.useMjpeg) { this.useMjpeg = false; this.onMjpeg(null); } }
 
-  _retry() {
-    if (++this.fails >= 2 && this.src && this.src.online && !this.useMjpeg) { this._fallback(); return; }
+  // `frozen`: the picture stopped after it had been working. That only reconnects. Falling back to the
+  // laggy MJPEG picture is for a camera that can't connect over WebRTC at all.
+  _retry(frozen = false) {
+    if (!frozen && ++this.fails >= 2 && this.src && this.src.online && !this.useMjpeg) { this._fallback(); return; }
     this._teardown();
     clearTimeout(this._retryT);
     this._retryT = setTimeout(() => { if (!this.stopped && this.src && this.src.online) this._startRtc(); }, 800);
@@ -144,10 +146,13 @@ export class CueCamClient {
     else this.pending.push(m.candidate);
   }
 
-  // The runtime reports the <video> clock; if it stops advancing for 4 s, reconnect.
+  // The runtime reports the <video> clock; if it stops advancing for 10 s, reconnect. A busy studio can
+  // stutter for a few seconds without the camera being gone, so this is patient. After 15 s of steady
+  // picture the camera counts as healthy again.
   reportTime(t) {
     if (!this.pc || !this.gotMedia) return;
-    if (t === this.lastTime) { if (++this.stall >= 4) this._retry(); } else { this.stall = 0; this.lastTime = t; }
+    if (t === this.lastTime) { this.good = 0; if (++this.stall >= 10) { this.stall = 0; this._retry(true); } }
+    else { this.stall = 0; this.lastTime = t; if (++this.good >= 15) this.fails = 0; }
   }
 
   _freezeCheck() { if (this.videoTime) this.reportTime(this.videoTime()); }
