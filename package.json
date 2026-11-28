@@ -1,7 +1,7 @@
 {
   "name": "cue-stream",
   "productName": "Cue Stream",
-  "version": "2.7.1",
+  "version": "2.7.2",
   "description": "Show control and live streaming in one app: cue lists, sound pads and playlists, multistreaming to YouTube, Facebook, Instagram and TikTok, phone cameras and Dante/multi-card audio.",
   "main": "src/main/main.js",
   "author": "ohnomediaowen",
