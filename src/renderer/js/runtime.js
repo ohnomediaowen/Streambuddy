@@ -235,42 +235,66 @@ class MediaRuntime extends BaseRuntime {
     v.crossOrigin = 'anonymous';
     v.playsInline = true;
     v.loop = !!s.loop;
-    v.preload = 'auto';
-    v.src = mediaUrl(url);
+    v.preload = 'metadata';
+    this.url = mediaUrl(url);
+    v.src = this.url;
     v.onloadedmetadata = () => {
       this.nativeW = v.videoWidth; this.nativeH = v.videoHeight;
       this.ready = true; this.status = this.nativeW ? '' : '(audio only)';
       this.ctx.onChange();
     };
-    v.onerror = () => { this.status = `Can’t play ${url}`; this.ctx.onChange(); };
+    v.onerror = () => { if (!this.unloaded) { this.status = `Can’t play ${url}`; this.ctx.onChange(); } };
     hostVideo(v);
     this.el = v;
     this.hasAudio = true;
     try {
       this.ctx.audio.attach(this.src.id, this.ctx.audio.ctx.createMediaElementSource(v));
     } catch (e) { /* audio graph unavailable */ }
-    // Starts paused with its first frames loading. It only plays while its scene is on air (setLive):
-    // every video in every scene decoding at once, next to the stream encoder, starved the CPU and
-    // froze the live picture and sound for seconds.
+    // Only plays while its scene is on air (setLive). Off air it is fully unloaded after a short grace
+    // period: a paused video still holds a hardware decoder and its buffers, and with many videos across
+    // scenes the decoders ran out, which froze the live picture and sound for seconds.
     this.live = false;
+    this.unloaded = false;
   }
-  // Plays while the source is in a scene that is on air; off air it pauses and rewinds, so the first
-  // frames stay buffered and it starts instantly when its scene is taken.
+  _load() {
+    clearTimeout(this._unloadTimer);
+    const v = this.el;
+    if (!v || !this.unloaded) return;
+    this.unloaded = false;
+    v.preload = 'auto';
+    v.src = this.url;
+  }
+  _unload() {
+    const v = this.el;
+    if (!v || this.live || this.unloaded) return;
+    this.unloaded = true;
+    v.pause();
+    v.removeAttribute('src');
+    v.load();
+  }
   setLive(on) {
     const v = this.el;
     if (!v || on === this.live) return;
     this.live = on;
-    if (on) { v.play().catch(() => {}); return; }
+    if (on) {
+      this._load();
+      v.preload = 'auto';
+      if ((this.src.settings || {}).restartOnActivate !== false && v.readyState >= 1 && v.currentTime > 0.05) { try { v.currentTime = 0; } catch (e) { /* not seekable yet */ } }
+      v.play().catch(() => {});
+      return;
+    }
     v.pause();
-    if ((this.src.settings || {}).restartOnActivate !== false && v.readyState >= 1) { try { v.currentTime = 0; } catch (e) { /* not seekable yet */ } }
+    clearTimeout(this._unloadTimer);
+    this._unloadTimer = setTimeout(() => this._unload(), 3000);
   }
   get drawable() { return this.ready && this.nativeW ? this.el : null; }
   onActivate() {
     const s = this.src.settings || {};
     this.live = true;
+    this._load();
     if (this.el && s.restartOnActivate !== false) { if (this.el.currentTime > 0.05 || this.el.ended) this.el.currentTime = 0; this.el.play().catch(() => {}); } else if (this.el) this.el.play().catch(() => {});
   }
-  destroy() { super.destroy(); if (this.el) { this.el.pause(); this.el.removeAttribute('src'); this.el.load(); } }
+  destroy() { super.destroy(); clearTimeout(this._unloadTimer); if (this.el) { this.el.pause(); this.el.removeAttribute('src'); this.el.load(); } }
 }
 
 class TextRuntime extends BaseRuntime {
