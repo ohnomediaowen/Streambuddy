@@ -255,6 +255,19 @@ class MediaRuntime extends BaseRuntime {
     // scenes the decoders ran out, which froze the live picture and sound for seconds.
     this.live = false;
     this.unloaded = false;
+    // Diagnostics: note every stall while on air (what, how many videos are loaded, how heavy the page is).
+    this._stallAt = 0;
+    const note = (kind) => {
+      if (!this.live || this.unloaded) return;
+      const now = performance.now();
+      if (now - this._stallAt < 1500) return;
+      this._stallAt = now;
+      let loaded = 0;
+      for (const r of this.ctx.mediaRuntimes ? this.ctx.mediaRuntimes() : []) if (r.el && !r.unloaded) loaded++;
+      try { window.api.log(`[video] ${kind} on "${(this.src.name || this.src.id)}" t=${v.currentTime.toFixed(1)}s ready=${v.readyState} loadedVideos=${loaded}`); } catch (e) { /* no log */ }
+    };
+    v.addEventListener('waiting', () => note('waiting'));
+    v.addEventListener('stalled', () => note('stalled'));
   }
   _load() {
     clearTimeout(this._unloadTimer);
@@ -631,12 +644,14 @@ const CLASSES = {
 export class RuntimeManager {
   constructor(ctx) {
     this.ctx = ctx;
+    this.ctx.mediaRuntimes = () => this.mediaRuntimes();
     this.map = new Map();
     window.api.on.browserFrame((f) => { const r = this.map.get(f.id); if (r && r.frame) r.frame(f); });
     window.api.on.browserError((e) => { const r = this.map.get(e.id); if (r) { r.status = `Page failed to load: ${e.message}`; ctx.onChange(); } });
   }
 
   get(id) { return this.map.get(id); }
+  mediaRuntimes() { return [...this.map.values()].filter((r) => r instanceof MediaRuntime); }
 
   ensure(src) {
     let r = this.map.get(src.id);
