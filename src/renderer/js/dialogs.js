@@ -641,6 +641,8 @@ export function settingsDialog(app, tab = 'destinations') {
           field('Save recordings to', h('div', { class: 'row' }, dirIn, h('button', { class: 'btn', onClick: async () => { const d = await window.api.chooseDir(s.recording.dir); if (d) { s.recording.dir = d; dirIn.value = d; } } }, 'Choose…'))),
           field('Format', select([['mkv', 'MKV (safe if the app crashes)'], ['mp4', 'MP4 (converted when recording stops)']], s.recording.format, (v) => { s.recording.format = v; })),
           check('Also save every audio source as its own file (for mixing later in the editor)', s.recording.stems !== false, (v) => { s.recording.stems = v; }),
+          field('Separate audio quality', select([['wav16', '16-bit WAV'], ['wav24', '24-bit WAV (recommended)'], ['wav32f', '32-bit float WAV (biggest)'], ['flac24', '24-bit FLAC (about half the size)']], s.recording.stemFormat || 'wav24', (v) => { s.recording.stemFormat = v; })),
+          field('Separate audio sample rate', select([[44100, '44.1 kHz'], [48000, '48 kHz (matches the stream)'], [96000, '96 kHz']], s.recording.stemRate || 48000, (v) => { s.recording.stemRate = Number(v); }), 'Other rates and FLAC are converted when the recording stops. Choose which sources are recorded in Advanced Audio.'),
           h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Record button records'),
             check('Horizontal canvas', s.recording.canvases.horizontal, (v) => { s.recording.canvases.horizontal = v; }),
             check('Vertical canvas', s.recording.canvases.vertical, (v) => { s.recording.canvases.vertical = v; })));

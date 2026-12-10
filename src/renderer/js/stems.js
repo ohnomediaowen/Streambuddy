@@ -10,6 +10,7 @@ export class StemRecorder {
     this.events = [];
     this.active = false;
     this.last = new Map();
+    this.seq = 0;
   }
 
   get running() { return this.active; }
@@ -46,8 +47,11 @@ export class StemRecorder {
 
   scan() {
     if (!this.active) return;
+    const srcs = this.getSources();
     for (const [id, ch] of this.audio.channels) {
       const tap = this.taps.get(id);
+      const src = srcs[id];
+      if (src && src.audio && src.audio.record === false) { if (tap) this._drop(id); continue; }   // switched off for recording
       if (tap && tap.ch === ch) continue;
       if (tap) this._drop(id);                              // the source was re-attached (a camera that came back)
       this._addTap(id, ch);
@@ -59,20 +63,21 @@ export class StemRecorder {
     const src = this.getSources()[id];
     const name = (src && src.name) || id;
     const node = new AudioWorkletNode(ac, 'cs-pcm', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
-    const tap = { ch, node, ready: false, queue: [], name };
+    const key = `${id}#${++this.seq}`;                      // a source that comes back later gets its own file
+    const tap = { ch, node, ready: false, queue: [], name, key };
     this.taps.set(id, tap);
     node.port.onmessage = (e) => {
       if (!tap.ready) { tap.queue.push(e.data); return; }
-      window.api.stems.chunk(id, e.data);
+      window.api.stems.chunk(key, e.data);
     };
     ch.delay.connect(node);
     node.connect(this.sink);
     const gain = ch.target ? ch.target.g : ch.gain.gain.value;     // the level it is heading to, not a point part-way through a ramp
     const toStream = ch.target ? ch.target.ts : (ch.toStream.gain.value > 0.5 ? 1 : 0);
     this._level(id, gain, toStream);
-    window.api.stems.add({ id, name, kind: (src && src.type) || 'audio', offsetMs: this._ms() }).then(() => {
+    window.api.stems.add({ id, key, name, kind: (src && src.type) || 'audio', offsetMs: this._ms() }).then(() => {
       tap.ready = true;
-      for (const b of tap.queue) window.api.stems.chunk(id, b);
+      for (const b of tap.queue) window.api.stems.chunk(key, b);
       tap.queue = [];
     });
   }
@@ -80,9 +85,10 @@ export class StemRecorder {
   _drop(id) {
     const tap = this.taps.get(id);
     if (!tap) return;
-    try { tap.ch.delay.disconnect(tap.node); } catch (e) { /* already gone */ }
-    try { tap.node.disconnect(); } catch (e) { /* ignore */ }
     this.taps.delete(id);
+    try { tap.ch.delay.disconnect(tap.node); } catch (e) { /* already gone */ }
+    try { tap.node.port.postMessage('stop'); } catch (e) { /* ignore */ }      // sends what is left
+    setTimeout(() => { try { tap.node.disconnect(); } catch (e) { /* ignore */ } }, 300);
   }
 
   async stop() {
@@ -92,11 +98,12 @@ export class StemRecorder {
     this.audio.onLevel = null;
     for (const tap of this.taps.values()) { try { tap.node.port.postMessage('stop'); } catch (e) { /* ignore */ } }
     await new Promise((r) => setTimeout(r, 250));            // let the last blocks arrive
-    for (const [id, tap] of this.taps) {
+    for (const tap of this.taps.values()) {
       if (!tap.ready) await new Promise((r) => setTimeout(r, 200));
-      for (const b of tap.queue) window.api.stems.chunk(id, b);
-      this._drop(id);
+      for (const b of tap.queue) window.api.stems.chunk(tap.key, b);
+      tap.queue = [];
     }
+    for (const id of [...this.taps.keys()]) { const tap = this.taps.get(id); this.taps.delete(id); try { tap.ch.delay.disconnect(tap.node); } catch (e) { /* ignore */ } try { tap.node.disconnect(); } catch (e) { /* ignore */ } }
     try { this.sink.disconnect(); } catch (e) { /* ignore */ }
     return window.api.stems.close({ events: this.events, scenes: [] });
   }

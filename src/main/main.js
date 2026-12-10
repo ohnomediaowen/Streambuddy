@@ -56,7 +56,7 @@ let win = null;
 let titles = null;
 let store = null;
 let outputs = null;
-const stems = new StemManager({ log: (l) => log(l) });
+let stems = null;
 let browsers = null;
 let phones = null;
 let showReady = false;
@@ -455,7 +455,7 @@ function registerIpc() {
   ipcMain.on('out:chunk', (_e, canvasKey, sessionId, buf) => { outputs.pushChunk(canvasKey, sessionId, buf); });
   // Separate audio files per source while recording (see stems.js).
   ipcMain.handle('stems:open', (_e, { sampleRate, startWall }) => {
-    try { return stems.open({ dir: store.settings.recording.dir, base: timestampName(), sampleRate, startWall }); } catch (e) { log(`stems: could not start: ${e.message}`); return null; }
+    try { const r = store.settings.recording; return stems.open({ dir: r.dir, base: timestampName(), sampleRate, startWall, format: r.stemFormat || 'wav24', targetRate: r.stemRate || 48000 }); } catch (e) { log(`stems: could not start: ${e.message}`); return null; }
   });
   ipcMain.handle('stems:add', (_e, info) => { try { return stems.addStem(info); } catch (e) { log(`stems: could not add ${info && info.name}: ${e.message}`); return null; } });
   ipcMain.on('stems:chunk', (_e, id, buf) => { stems.chunk(id, new Float32Array(buf.buffer ? buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) : buf)); });
@@ -545,6 +545,7 @@ app.whenReady().then(() => {
   if (store.dropUnreadableKeys()) log('some copied stream keys could not be read and must be entered again');
   titles = new Titles({ dir: app.getPath('userData'), safeStorage, openExternal: (u) => shell.openExternal(u), log });
   outputs = new OutputManager({ ffmpegPath, log });
+  stems = new StemManager({ log: (l) => log(l), ffmpegPath });
   browsers = new BrowserSources(() => (win ? win.webContents : null));
   outputs.on('status', (s) => sendToUI('out:status', s));
   outputs.on('encoder-exit', (e) => sendToUI('out:encoder-exit', e));

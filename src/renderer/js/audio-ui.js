@@ -97,9 +97,9 @@ export function advancedAudioDialog(app) {
   const active = new Set(app.mixerChannels().map((c) => c.src.id));
   const body = h('div', { class: 'aap' });
   const table = h('table', { class: 'aap-table' },
-    h('thead', null, h('tr', null, ...['Name', 'Status', 'Volume', 'Mono', 'Balance', 'Sync offset', 'Audio monitoring', 'Filters'].map((t) => h('th', null, t)))));
+    h('thead', null, h('tr', null, ...['Name', 'Status', 'Volume', 'Mono', 'Balance', 'Sync offset', 'Audio monitoring', 'Record separately', 'Filters'].map((t) => h('th', null, t)))));
   const tb = h('tbody');
-  if (!chans.length) tb.append(h('tr', null, h('td', { colSpan: 8, class: 'muted' }, 'No audio sources yet.')));
+  if (!chans.length) tb.append(h('tr', null, h('td', { colSpan: 9, class: 'muted' }, 'No audio sources yet.')));
   for (const src of chans) {
     const a = src.audio || (src.audio = {});
     const live = active.has(src.id);
@@ -121,11 +121,13 @@ export function advancedAudioDialog(app) {
         onChange: (e) => { a.syncMs = Math.max(0, Math.min(20000, Math.round(+e.target.value || 0))); e.target.value = a.syncMs; commit(); } }), ' ms')),
       h('td', null, h('select', { 'aria-label': `${src.name} monitoring`, onChange: (e) => { setMonitoring(src, e.target.value); commit(); } },
         [['off', 'Monitor Off'], ['monitor', 'Monitor Only (mute output)'], ['both', 'Monitor and Output']].map(([v, t]) => h('option', { value: v, selected: monitoringOf(src) === v }, t)))),
+      h('td', null, h('input', { type: 'checkbox', checked: a.record !== false, 'aria-label': `${src.name}: save as its own file while recording`, title: 'Save this source as its own file while recording, for mixing later in the editor',
+        onChange: (e) => { a.record = e.target.checked; app.markDirty(); } })),
       h('td', null, h('button', { class: 'btn btn-small', onClick: () => filtersDialog(app, src) }, filterCount(src)))));
   }
   table.append(tb);
   body.append(table,
-    h('p', { class: 'field-hint' }, 'Sync offset delays a source to line its sound up with video (e.g. a camera that runs late). Monitor Only lets you hear a source without sending it to the stream or recording. Cue Stream sends one mix to every stream and recording, so there are no separate tracks.'));
+    h('p', { class: 'field-hint' }, 'Sync offset delays a source to line its sound up with video (e.g. a camera that runs late). Monitor Only lets you hear a source without sending it to the stream or recording. Streams and the video files carry one mix; “Record separately” also saves each ticked source as its own file for mixing later in the editor (Settings › Recording sets the quality).'));
   modal({ title: 'Advanced Audio Properties', body, wide: true, actions: [{ label: 'Close', primary: true, onClick: (c) => c() }] });
 }
 
