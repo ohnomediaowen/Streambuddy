@@ -97,6 +97,16 @@ export class AudioEngine {
     return this._worklets;
   }
 
+  // The recorder that saves each source on its own (see stems.js) runs as a worklet too.
+  loadStemWorklet() {
+    if (this._stemLoad) return this._stemLoad;
+    this._stemLoad = (this.ctx.audioWorklet
+      ? this.ctx.audioWorklet.addModule(new URL('./pcm-worklet.js', import.meta.url).href).then(() => { this.stemReady = true; })
+      : Promise.reject(new Error('no AudioWorklet'))
+    ).catch(() => { this.stemReady = false; });
+    return this._stemLoad;
+  }
+
   _buildFilter(f) {
     const ac = this.ctx;
     const db = (v) => Math.pow(10, (Number(v) || 0) / 20);
@@ -219,6 +229,8 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     ch.gain.gain.setTargetAtTime(g, now, 0.015);
     ch.toStream.gain.setTargetAtTime(mode === 'monitor' ? 0 : 1, now, 0.015);
+    ch.target = { g, ts: mode === 'monitor' ? 0 : 1 };
+    if (this.onLevel) this.onLevel(id, g, mode === 'monitor' ? 0 : 1);
     ch.monitor.gain.setTargetAtTime(mode === 'off' ? 0 : 1, now, 0.015);
   }
 

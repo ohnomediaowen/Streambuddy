@@ -34,6 +34,12 @@ contextBridge.exposeInMainWorld('api', {
   findObs: () => invoke('obs:find'),
   importObs: (opts) => invoke('obs:import', opts),
 
+  stems: {
+    open: (info) => invoke('stems:open', info),
+    add: (info) => invoke('stems:add', info),
+    chunk: (id, buf) => ipcRenderer.send('stems:chunk', id, buf),
+    close: (extra) => invoke('stems:close', extra),
+  },
   out: {
     open: (canvas) => invoke('out:open', canvas),
     chunk: (canvas, sessionId, buf) => ipcRenderer.send('out:chunk', canvas, sessionId, buf),

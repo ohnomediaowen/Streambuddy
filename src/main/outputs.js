@@ -414,6 +414,7 @@ class OutputManager extends EventEmitter {
     proc.stdin.on('error', () => {});
     proc.stderr.on('data', lineSplitter((line) => { rec.lastLog = line; this.log(`[${c.key}] recorder: ${line}`); }));
     c.recorder = rec;
+    this.emit('recording-started', { canvas: c.key, file, startWall: rec.startedAt });
     this.log(`[${c.key}] recording to ${file}`);
   }
 
@@ -499,4 +500,4 @@ class OutputManager extends EventEmitter {
   }
 }
 
-module.exports = { OutputManager, buildEncoderArgs, buildRelayArgs, buildRecordArgs, parseStats, joinStreamUrl, redact };
+module.exports = { timestampName, OutputManager, buildEncoderArgs, buildRelayArgs, buildRecordArgs, parseStats, joinStreamUrl, redact };

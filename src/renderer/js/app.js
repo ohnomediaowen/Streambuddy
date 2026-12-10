@@ -8,6 +8,7 @@ import { ChatManager } from './chat.js';
 import { ShowHost } from './show-host.js';
 import { PhoneManager } from './phones.js';
 import { TimerHub, defaultTimerSettings } from './timer.js';
+import { StemRecorder } from './stems.js';
 import { openTimerPanel } from './timer-ui.js';
 import { goLiveDialog, applySavedTitle } from './titles.js';
 import { applyAudio, monitoringOf, setMonitoring, doubledAudio, advancedAudioDialog, filtersDialog } from './audio-ui.js';
@@ -46,6 +47,7 @@ class App {
     this.status = {};
     this.liveSince = {};
     this.audio = new AudioEngine();
+    this.stems = new StemRecorder({ audio: this.audio, getSources: () => (this.collection ? this.collection.sources : {}) });
     this.audio.setMonitorDevice(this.settings.monitorDeviceId);
     this.tab = 'studio';
     this.phones = new PhoneManager();
@@ -1027,7 +1029,17 @@ class App {
       if (this.isRecording(key)) await this.captures[key].stopRecording();
       else await this.captures[key].startRecording();
     } catch (e) { toast(`Recording error: ${e.message}`, 'error'); }
+    await this.stemSync();
     this.renderMonitors(); this.renderControls();
+  }
+
+  // Separate audio files run from the first recording starting to the last one stopping.
+  async stemSync() {
+    const recording = CANVAS_KEYS.some((k) => this.isRecording(k));
+    try {
+      if (recording && !this.stems.running && this.settings.recording.stems !== false) await this.stems.start();
+      else if (!recording && this.stems.running) { const f = await this.stems.stop(); if (f) toast('Saved each audio source separately for editing.', 'ok'); }
+    } catch (e) { window.api.log(`stems: ${e.message}`); toast(`Couldn’t record the separate audio files: ${e.message}`, 'error', 8000); }
   }
 
   async recordAll() {

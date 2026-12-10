@@ -640,6 +640,7 @@ export function settingsDialog(app, tab = 'destinations') {
         return h('div', { class: 'form' },
           field('Save recordings to', h('div', { class: 'row' }, dirIn, h('button', { class: 'btn', onClick: async () => { const d = await window.api.chooseDir(s.recording.dir); if (d) { s.recording.dir = d; dirIn.value = d; } } }, 'Choose…'))),
           field('Format', select([['mkv', 'MKV (safe if the app crashes)'], ['mp4', 'MP4 (converted when recording stops)']], s.recording.format, (v) => { s.recording.format = v; })),
+          check('Also save every audio source as its own file (for mixing later in the editor)', s.recording.stems !== false, (v) => { s.recording.stems = v; }),
           h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Record button records'),
             check('Horizontal canvas', s.recording.canvases.horizontal, (v) => { s.recording.canvases.horizontal = v; }),
             check('Vertical canvas', s.recording.canvases.vertical, (v) => { s.recording.canvases.vertical = v; })));

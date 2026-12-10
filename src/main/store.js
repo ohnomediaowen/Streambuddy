@@ -25,7 +25,7 @@ function defaultSettings(videosDir) {
     encoder: 'auto',
     preset: 'veryfast',
     audioBitrate: 160,
-    recording: { dir: path.join(videosDir, 'Cue Stream'), format: 'mkv', canvases: { horizontal: true, vertical: true } },
+    recording: { dir: path.join(videosDir, 'Cue Stream'), format: 'mkv', stems: true, canvases: { horizontal: true, vertical: true } },
     destinations: [],
     transition: { type: 'fade', duration: 300 },
     monitorDeviceId: 'default',
