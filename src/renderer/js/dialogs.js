@@ -342,6 +342,13 @@ export async function sourceProperties(app, src, { isNew = false } = {}) {
       extra.append(colorField('Text color', s.textColor || '#ffffff', (v) => { s.textColor = v; }, false));
       extra.append(check('Show platform color dot', s.showPlatform !== false, (v) => { s.showPlatform = v; }));
       break;
+    case 'timer':
+      extra.append(h('p', { class: 'muted' }, 'Shows the shared countdown timer as a picture. Start it, set its time and change its colours in View › Countdown Timer.'));
+      extra.append(h('div', { class: 'grid2' },
+        field('Picture width', num(s.width || 1920, (v) => { s.width = v; }, { min: 64, max: 7680 })),
+        field('Picture height', num(s.height || 1080, (v) => { s.height = v; }, { min: 36, max: 4320 }))));
+      extra.append(h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onClick: () => app.menu('timer') }, 'Open timer controls')));
+      break;
     case 'scene':
       extra.append(h('p', { class: 'muted' }, 'This scene is shown as a layer. Its layout comes from its own horizontal arrangement.'));
       break;
@@ -393,10 +400,16 @@ export function transformDialog(app, item, key) {
   const d = JSON.parse(JSON.stringify(t));
   d.crop = d.crop || { l: 0, t: 0, r: 0, b: 0 };
   const r2 = (v) => Math.round(v * 100) / 100;
+  // Width and Height stay in proportion unless this is unticked.
+  let lock = true;
+  const ar = t.w > 0 && t.h > 0 ? t.w / t.h : 0;
+  const wIn = num(r2(d.w), (v) => { d.w = v; if (lock && ar && v > 0) { d.h = r2(v / ar); hIn.value = d.h; } }, { min: 1 });
+  const hIn = num(r2(d.h), (v) => { d.h = v; if (lock && ar && v > 0) { d.w = r2(v * ar); wIn.value = d.w; } }, { min: 1 });
   const body = h('div', { class: 'form' },
     h('div', { class: 'grid4' },
       field('X', num(r2(d.x), (v) => { d.x = v; })), field('Y', num(r2(d.y), (v) => { d.y = v; })),
-      field('Width', num(r2(d.w), (v) => { d.w = v; }, { min: 1 })), field('Height', num(r2(d.h), (v) => { d.h = v; }, { min: 1 }))),
+      field('Width', wIn), field('Height', hIn)),
+    h('div', { class: 'row' }, check('Keep proportions when changing the size', true, (v) => { lock = v; })),
     h('div', { class: 'grid2' },
       field('Rotation (°)', num(d.rot || 0, (v) => { d.rot = v; }, { min: -360, max: 360 })),
       field('Fit content', select([['stretch', 'Stretch to box'], ['contain', 'Fit inside box'], ['cover', 'Fill box (crop overflow)']], d.fit || 'stretch', (v) => { d.fit = v; }))),
@@ -411,6 +424,64 @@ export function transformDialog(app, item, key) {
       { label: 'Cancel', onClick: (c) => c() },
       { label: 'Apply', primary: true, onClick: (c) => { item[tk] = { ...t, ...d }; app.commit(); c(); } },
     ],
+  });
+}
+
+// ---------- crop dialog ----------
+// Hides edges of a source. The part that stays visible keeps its size and place on the canvas.
+export function cropDialog(app, item, key) {
+  const tk = key === 'horizontal' ? 'h' : 'v';
+  const t = app.compositor.transform(item, key);
+  if (!t) { toast('This layer is still loading.'); return; }
+  const src = app.collection.sources[item.sourceId];
+  const r = app.runtimes.get(item.sourceId);
+  let nw = (r && r.nativeW) || 0, nh = (r && r.nativeH) || 0;
+  if (src && src.type === 'scene') { const c = app.compositor.size(key); nw = c.width; nh = c.height; }
+  const el = r && r.drawable;
+  if (el && el.tagName === 'VIDEO' && el.videoWidth) { nw = el.videoWidth; nh = el.videoHeight; }
+  if (!nw || !nh) { toast('Crop works once the source has a picture.'); return; }
+  const orig = JSON.parse(JSON.stringify(t));
+  const c0 = { l: 0, t: 0, r: 0, b: 0, ...(orig.crop || {}) };
+  const c = { ...c0 };
+  const visW0 = Math.max(1, nw - c0.l - c0.r), visH0 = Math.max(1, nh - c0.t - c0.b);
+  const sx = orig.w / visW0, sy = orig.h / visH0;      // on-canvas pixels per source pixel
+  const MIN = 8;
+  const inputs = {};
+  const apply = () => {
+    const cur = app.compositor.transform(item, key);
+    if (!cur) return;
+    cur.crop = { ...c };
+    cur.w = Math.max(1, sx * (nw - c.l - c.r)); cur.h = Math.max(1, sy * (nh - c.t - c.b));
+    cur.x = orig.x + sx * (c.l - c0.l); cur.y = orig.y + sy * (c.t - c0.t);
+    item[tk] = cur;
+    app.markDirty();
+    if (app.editors) for (const e of Object.values(app.editors)) if (e && e.draw) e.draw();
+  };
+  const set = (side, v, span, opp) => {
+    v = Math.max(0, Math.min(Math.round(Number.isFinite(v) ? v : 0), span - MIN - c[opp]));
+    c[side] = v;
+    inputs[side].num.value = v; inputs[side].range.value = v;
+    apply();
+  };
+  const row = (label, side, span, opp) => {
+    const range = h('input', { type: 'range', min: 0, max: span - MIN, step: 1, value: c[side], 'aria-label': `Crop ${label}`, onInput: (e) => set(side, +e.target.value, span, opp) });
+    const numIn = h('input', { type: 'number', min: 0, max: span - MIN, step: 1, value: c[side], onChange: (e) => set(side, +e.target.value, span, opp) });
+    inputs[side] = { range, num: numIn };
+    return h('label', { class: 'field' }, h('span', { class: 'field-label' }, label), h('div', { class: 'row' }, range, numIn));
+  };
+  const body = h('div', { class: 'form' },
+    h('p', { class: 'muted' }, `Hide the edges of this source (in source pixels, ${nw}×${nh}). What stays keeps its size and position.`),
+    row('Left', 'l', nw, 'r'), row('Right', 'r', nw, 'l'), row('Top', 't', nh, 'b'), row('Bottom', 'b', nh, 't'));
+  let done = false;
+  modal({
+    title: `Crop ${src ? src.name : 'source'} (${key})`,
+    body,
+    actions: [
+      { label: 'Reset', onClick: () => { for (const [side, span, opp] of [['l', nw, 'r'], ['r', nw, 'l'], ['t', nh, 'b'], ['b', nh, 't']]) set(side, 0, span, opp); } },
+      { label: 'Cancel', onClick: (cl) => cl() },
+      { label: 'Done', primary: true, onClick: (cl) => { done = true; app.commit(); cl(); } },
+    ],
+    onClose: () => { if (!done) { item[tk] = { ...app.compositor.transform(item, key), ...orig }; app.markDirty(); if (app.editors) for (const e of Object.values(app.editors)) if (e && e.draw) e.draw(); } },
   });
 }
 

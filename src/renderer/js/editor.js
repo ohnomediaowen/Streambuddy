@@ -193,13 +193,22 @@ export class PreviewEditor {
       if (hd.includes('n')) y1 = o.y + dy;
       if (hd.includes('s')) y2 = o.y + o.h + dy;
       const corner = hd.length === 2;
-      if (corner && !free && o.w > 0 && o.h > 0) {
-        // keep aspect ratio, driven by the larger change
+      // Every handle keeps the source's proportions; hold Shift to stretch freely.
+      if (!free && o.w > 0 && o.h > 0) {
         const ar = o.w / o.h;
         let w = x2 - x1, h = y2 - y1;
-        if (Math.abs(w / o.w) > Math.abs(h / o.h)) h = w / ar; else w = h * ar;
-        if (hd.includes('w')) x1 = x2 - w; else x2 = x1 + w;
-        if (hd.includes('n')) y1 = y2 - h; else y2 = y1 + h;
+        if (corner) {
+          // driven by the larger change
+          if (Math.abs(w / o.w) > Math.abs(h / o.h)) h = w / ar; else w = h * ar;
+          if (hd.includes('w')) x1 = x2 - w; else x2 = x1 + w;
+          if (hd.includes('n')) y1 = y2 - h; else y2 = y1 + h;
+        } else if (hd === 'e' || hd === 'w') {
+          h = w / ar;                                   // grow around the middle of the other axis
+          const cy = o.y + o.h / 2; y1 = cy - h / 2; y2 = cy + h / 2;
+        } else {
+          w = h * ar;
+          const cx = o.x + o.w / 2; x1 = cx - w / 2; x2 = cx + w / 2;
+        }
       }
       if (snap) {
         for (const g of [0, W / 2, W]) {
@@ -210,6 +219,14 @@ export class PreviewEditor {
           if (hd.includes('n') && Math.abs(y1 - g) < snap) { y1 = g; this.guides.push({ y: g }); }
           if (hd.includes('s') && Math.abs(y2 - g) < snap) { y2 = g; this.guides.push({ y: g }); }
         }
+      }
+      if (!free && snap && o.w > 0 && o.h > 0) {         // a snap moved the dragged edge: re-derive the other axis
+        const ar = o.w / o.h;
+        if (corner) {
+          const w = x2 - x1, h = w / ar;
+          if (hd.includes('n')) y1 = y2 - h; else y2 = y1 + h;
+        } else if (hd === 'e' || hd === 'w') { const h = (x2 - x1) / ar, cy = o.y + o.h / 2; y1 = cy - h / 2; y2 = cy + h / 2; }
+        else { const w = (y2 - y1) * ar, cx = o.x + o.w / 2; x1 = cx - w / 2; x2 = cx + w / 2; }
       }
       const minS = 8;
       t.x = Math.min(x1, x2 - minS); t.y = Math.min(y1, y2 - minS);

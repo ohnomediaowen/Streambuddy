@@ -293,6 +293,7 @@ function buildMenu() {
         ...showView,
         { type: 'separator' },
         { label: 'Pop Out Program (Horizontal)', accelerator: 'CmdOrCtrl+Shift+P', click: send('popout-program') },
+        { label: 'Countdown Timer…', accelerator: 'CmdOrCtrl+Alt+T', click: send('timer') },
         { type: 'separator' },
         { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' },
         { role: 'togglefullscreen' },

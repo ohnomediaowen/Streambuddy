@@ -2,6 +2,7 @@
 // compositor draws and the audio nodes the mixer controls.
 import { mediaUrl, hostVideo, unhostVideo } from './dom.js';
 import { CueCamClient } from './cuecam.js';
+import { drawTimer, frameKey } from './timer.js';
 
 const IS_WIN = navigator.userAgent.includes('Windows');
 const IS_MAC = navigator.userAgent.includes('Macintosh');
@@ -17,6 +18,7 @@ export const SOURCE_TYPES = {
   audio_out: { label: 'Desktop audio', icon: 'desktopAudio', video: false, audio: true },
   image: { label: 'Image', icon: 'image', video: true, audio: false },
   media: { label: 'Video or audio file', icon: 'film', video: true, audio: true },
+  timer: { label: 'Countdown timer', icon: 'clock', video: true, audio: false },
   text: { label: 'Text', icon: 'text', video: true, audio: false },
   color: { label: 'Color', icon: 'color', video: true, audio: false },
   browser: { label: 'Browser source (alerts, chat)', icon: 'globe', video: true, audio: false },
@@ -341,6 +343,26 @@ class TextRuntime extends BaseRuntime {
   }
 }
 
+class TimerRuntime extends BaseRuntime {
+  // The picture of the shared countdown timer (controls: View > Countdown Timer).
+  async init() {
+    const s = this.src.settings || {};
+    this.el = document.createElement('canvas');
+    this.el.width = this.nativeW = Math.max(64, Math.round(s.width || 1920));
+    this.el.height = this.nativeH = Math.max(36, Math.round(s.height || 1080));
+    this.key = '';
+    this.ready = true;
+  }
+  get drawable() {
+    const hub = this.ctx.timer;
+    if (!hub || !this.el) return null;
+    const { frame, settings } = hub.frame();
+    const key = frameKey(frame, settings, this.el.width, this.el.height);
+    if (key !== this.key) { this.key = key; drawTimer(this.el.getContext('2d'), this.el.width, this.el.height, frame, settings); }
+    return this.el;
+  }
+}
+
 class ColorRuntime extends BaseRuntime {
   async init() { this.ready = true; this.updateSize(); }
   updateSize() {
@@ -636,7 +658,7 @@ class NullRuntime extends BaseRuntime {
 
 const CLASSES = {
   screen: ScreenRuntime, camera: CameraRuntime, audio_in: AudioInRuntime, audio_out: AudioOutRuntime,
-  image: ImageRuntime, media: MediaRuntime, text: TextRuntime, color: ColorRuntime, browser: BrowserRuntime, chat: ChatRuntime,
+  image: ImageRuntime, media: MediaRuntime, timer: TimerRuntime, text: TextRuntime, color: ColorRuntime, browser: BrowserRuntime, chat: ChatRuntime,
   phone: PhoneRuntime, cuecam: CueCamRuntime, show_video: ShowVideoRuntime, show_audio: ShowAudioRuntime,
   scene: NullRuntime, unsupported: NullRuntime,
 };

@@ -7,10 +7,12 @@ import { PreviewEditor } from './editor.js';
 import { ChatManager } from './chat.js';
 import { ShowHost } from './show-host.js';
 import { PhoneManager } from './phones.js';
+import { TimerHub, defaultTimerSettings } from './timer.js';
+import { openTimerPanel } from './timer-ui.js';
 import { goLiveDialog, applySavedTitle } from './titles.js';
 import { applyAudio, monitoringOf, setMonitoring, doubledAudio, advancedAudioDialog, filtersDialog } from './audio-ui.js';
 import {
-  sourceProperties, transformDialog, destinationDialog, settingsDialog, obsImportDialog,
+  sourceProperties, transformDialog, cropDialog, destinationDialog, settingsDialog, obsImportDialog,
   confirmDialog, promptDialog, contextMenu, phonesDialog, stingerDialog, hotkeyDialog, keyCombo, modal,
 } from './dialogs.js';
 
@@ -48,7 +50,13 @@ class App {
     this.tab = 'studio';
     this.phones = new PhoneManager();
     this.showHost = new ShowHost(this);
+    // The shared countdown timer (View > Countdown Timer); "Countdown timer" sources draw it.
+    this.timer = new TimerHub({
+      getSettings: () => this.settings,
+      saveSettings: (patch) => { this.settings = { ...this.settings, ...patch }; window.api.saveSettings(patch); },
+    });
     const ctx = {
+      timer: this.timer,
       phones: this.phones,
       show: this.showHost,
       audio: this.audio,
@@ -672,7 +680,7 @@ class App {
   }
 
   addSourceMenu(x, y) {
-    const types = ['camera', 'phone', 'cuecam', 'screen', 'audio_in', 'audio_out', '-', 'show_video', 'show_audio', '-', 'image', 'media', 'text', 'color', 'browser', 'chat', 'scene'];
+    const types = ['camera', 'phone', 'cuecam', 'screen', 'audio_in', 'audio_out', '-', 'show_video', 'show_audio', '-', 'image', 'media', 'timer', 'text', 'color', 'browser', 'chat', 'scene'];
     const items = types.map((t) => (t === '-' ? '-' : { label: SOURCE_TYPES[t].label, action: () => this.addSource(t) }));
     const existing = Object.values(this.collection.sources).filter((s) => s.type !== 'scene' && s.type !== 'unsupported');
     if (existing.length) {
@@ -701,6 +709,7 @@ class App {
     if (type === 'color') base.settings = { color: 'rgba(32, 40, 56, 1)' };
     if (type === 'browser') base.settings = { url: '', width: 800, height: 600, fps: 30 };
     if (type === 'media') base.settings = { loop: true, restartOnActivate: true };
+    if (type === 'timer') base.settings = { width: 1920, height: 1080 };
     if (type === 'chat') base.settings = { width: 520, height: 720, size: 30, maxMessages: 12, background: 'rgba(10, 14, 20, 0.55)', showPlatform: true, fadeAfter: 0 };
     if (type === 'audio_in' || type === 'audio_out') base.global = false;
     if (type === 'show_audio') { base.global = true; base.settings = { bus: 'all' }; }
@@ -938,6 +947,7 @@ class App {
       { label: 'Center', disabled: !isVisual, action: () => this.setItemBox(item, key, 'center') },
       { label: 'Reset size', disabled: !isVisual, action: () => this.setItemBox(item, key, 'reset') },
       { label: `Edit ${key} transform…`, disabled: !isVisual, action: () => transformDialog(this, item, key) },
+      { label: 'Crop…', disabled: !isVisual, action: () => cropDialog(this, item, key) },
       key === 'vertical'
         ? { label: 'Copy layout from horizontal', disabled: !isVisual, action: () => this.copyLayout(item, 'vertical') }
         : { label: 'Copy layout from vertical', disabled: !isVisual, action: () => this.copyLayout(item, 'horizontal') },
@@ -1148,6 +1158,8 @@ class App {
     }
   }
 
+  timerDefaults() { return defaultTimerSettings(); }
+
   menu(cmd) {
     if (cmd === 'import-obs') obsImportDialog(this);
     if (cmd === 'settings') settingsDialog(this);
@@ -1157,6 +1169,7 @@ class App {
     if (cmd === 'show-tab') this.setTab('show');
     if (cmd === 'live-all') this.goLiveAll({ ask: true });
     if (cmd === 'popout-program') this.popoutProgram();
+    if (cmd === 'timer') openTimerPanel(this);
     if (cmd === 'record-all') this.recordAll();
     if (cmd === 'phones') phonesDialog(this);
     if (cmd === 'export') window.api.exportCollection().then((f) => f && toast(`Exported to ${f}`, 'ok'));
