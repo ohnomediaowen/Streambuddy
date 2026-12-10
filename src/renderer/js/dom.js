@@ -116,10 +116,11 @@ export function fmtDuration(ms) {
   return `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
 }
 
-export function toast(msg, kind = 'info', ms = 4500) {
+export function toast(msg, kind = 'info', ms = 4500, action = null) {
   let host = document.getElementById('toasts');
   if (!host) { host = h('div', { id: 'toasts', role: 'status', 'aria-live': 'polite' }); document.body.append(host); }
   const t = h('div', { class: `toast toast-${kind}` }, msg);
+  if (action) t.append(h('button', { class: 'btn toast-action', onClick: () => { t.remove(); action.run(); } }, action.label));
   host.append(t);
   setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 300); }, ms);
 }

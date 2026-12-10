@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld('api', {
     add: (info) => invoke('stems:add', info),
     chunk: (id, buf) => ipcRenderer.send('stems:chunk', id, buf),
     close: (extra) => invoke('stems:close', extra),
+    openInEditor: (folder) => invoke('cueedit:open', folder),
   },
   out: {
     open: (canvas) => invoke('out:open', canvas),

@@ -459,7 +459,20 @@ function registerIpc() {
   });
   ipcMain.handle('stems:add', (_e, info) => { try { return stems.addStem(info); } catch (e) { log(`stems: could not add ${info && info.name}: ${e.message}`); return null; } });
   ipcMain.on('stems:chunk', (_e, id, buf) => { stems.chunk(id, new Float32Array(buf.buffer ? buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) : buf)); });
-  ipcMain.handle('stems:close', (_e, extra) => stems.close(extra || {}));
+  // Cue Edit is a separate install. It registers the cue-edit:// link; a custom program path in settings wins.
+  let lastSession = null;
+  ipcMain.handle('cueedit:open', async (_e, folder) => {
+    const dir = folder || lastSession;
+    if (!dir) return { ok: false, reason: 'none' };
+    lastSession = dir;
+    const exe = store.settings.recording.cueEditPath;
+    try {
+      if (exe) { require('child_process').spawn(exe, [dir], { detached: true, stdio: 'ignore' }).unref(); return { ok: true }; }
+      await shell.openExternal('cue-edit://open?session=' + encodeURIComponent(dir));
+      return { ok: true };
+    } catch (e) { log(`cue edit: could not open: ${e.message}`); return { ok: false, reason: 'missing' }; }
+  });
+  ipcMain.handle('stems:close', (_e, extra) => stems.close(extra || {}).then((f) => { if (f) lastSession = f.folder || f; return f; }));
   ipcMain.handle('out:close', (_e, canvasKey) => outputs.closeEncoder(canvasKey));
   ipcMain.handle('out:stream-start', (_e, canvasKey, onlyIds) => {
     const dests = store.settings.destinations

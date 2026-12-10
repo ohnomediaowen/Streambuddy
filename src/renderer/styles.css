@@ -438,6 +438,8 @@ legend { padding: 0 6px; font-weight: 600; }
 .toast-ok { border-left: 3px solid var(--ok); }
 .toast-error { border-left: 3px solid var(--live); }
 .toast.out { opacity: 0; transform: translateY(6px); }
+.toast .toast-action { pointer-events: auto; margin-left: 12px; padding: 3px 10px; }
+.toast:has(.toast-action) { pointer-events: auto; display: flex; align-items: center; }
 .fatal { position: fixed; inset: 40% 20% auto; padding: 20px; background: #3a1e25; border: 1px solid var(--live); border-radius: 10px; }
 
 @media (max-width: 1250px) {

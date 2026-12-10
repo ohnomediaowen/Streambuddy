@@ -1038,8 +1038,23 @@ class App {
     const recording = CANVAS_KEYS.some((k) => this.isRecording(k));
     try {
       if (recording && !this.stems.running && this.settings.recording.stems !== false) await this.stems.start();
-      else if (!recording && this.stems.running) { const f = await this.stems.stop(); if (f) toast('Saved each audio source separately for editing.', 'ok'); }
+      else if (!recording && this.stems.running) { const f = await this.stems.stop(); if (f) this.afterStems(f); }
     } catch (e) { window.api.log(`stems: ${e.message}`); toast(`Couldn’t record the separate audio files: ${e.message}`, 'error', 8000); }
+  }
+
+  // Cue Edit is a separate program: offer to open the session there, or do it straight away.
+  async afterStems(folder) {
+    this.lastSession = folder;
+    const m = this.settings.recording.openInEditor;
+    if (m === 'auto') return this.openInEditor(folder);
+    if (m === 'off') { toast('Saved each audio source separately for editing.', 'ok'); return; }
+    toast('Saved each audio source separately for editing.', 'ok', 12000, { label: 'Open in Cue Edit', run: () => this.openInEditor(folder) });
+  }
+
+  async openInEditor(folder) {
+    const r = await window.api.stems.openInEditor(folder || this.lastSession);
+    if (r && r.reason === 'none') toast('Record something first, then it can be opened in Cue Edit.', 'info');
+    else if (r && !r.ok) toast('Couldn’t open Cue Edit. Is it installed? Download it from github.com/ohnomediaowen/Cue-Edit/releases', 'error', 9000);
   }
 
   async recordAll() {
@@ -1102,6 +1117,7 @@ class App {
     $('#btnLiveAll').addEventListener('click', () => this.goLiveAll({ ask: true }));
     $('#btnDiag').addEventListener('click', () => this.videoDiagnostics());
     $('#btnRecAll').addEventListener('click', () => this.recordAll());
+    $('#btnCueEdit').addEventListener('click', () => this.openInEditor());
     for (const k of CANVAS_KEYS) {
       const m = $(`.monitor[data-key="${k}"]`);
       m.querySelector('.go-live').addEventListener('click', () => (this.isLive(k) ? this.stopLive(k) : this.goLive(k, { ask: true })));
